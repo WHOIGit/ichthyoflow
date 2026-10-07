@@ -1,0 +1,97 @@
+ flowchart TB
+    
+    %% Data Injest %%
+    INPUT[/"MICROSCOPE 
+
+            TIFF Image +
+            CSV heightmap"/]
+    
+    GENERATE_FF_PRODUCTS["Generate canonical fullframe products"] 
+
+    S3_HMAP[("S3 · FULLFRAMES
+              {site} / {ffid} /
+
+              Fullres Heightmap
+              {ffid}.npy")]
+
+    S3_PNG[("S3 · FULLFRAMES
+             {site} / {ffid} /
+             
+             Fullres Image
+             {ffid}.png")]
+    
+    S3_HALF[("S3 · FULLFRAMES
+              {site} / {ffid} /
+              
+              Labelstudio Image
+              labelstudio.webp")]
+    
+    S3_ZARR[("S3 · FULLFRAMES
+              {site} / {ffid} /
+
+              ZARR Arrays
+              .zarr/")]
+
+
+    INPUT --> GENERATE_FF_PRODUCTS
+
+    GENERATE_FF_PRODUCTS --> S3_PNG
+    GENERATE_FF_PRODUCTS --> S3_HMAP
+    GENERATE_FF_PRODUCTS -->|"Downsample"| S3_HALF
+    GENERATE_FF_PRODUCTS -.-> S3_ZARR
+
+
+    %% Making ROIs %%
+    TUNE_INFERENCE{{"Optional adjustment of inference settings"}}
+    MODEL_INFERENCE["Detect objects
+                    + assign classes"]
+    INFERENCE_RESULTS[["Inference Results: 
+                       - BBoxes
+                       - Classes"]]
+
+    TUNE_INFERENCE --o MODEL_INFERENCE
+    S3_PNG ---> MODEL_INFERENCE
+    %% S3_ZARR -..-> MODEL_INFERENCE
+
+
+    CHOICE_HUMANREVIEW{"Human<br>Verification"}
+    CREATE_LS_TASK["Create LabelStudio Task"]
+    HUMAN_REVIEW{{"Human corrects and validates bounding boxes and classes in LabelStudio"}}
+    DB_ROI1[("DB - ROI Data")]
+    ASSIGN_ROI_ID["Assign stable roi-id values 
+                   + Create ROI chips"]
+
+    MODEL_INFERENCE --> INFERENCE_RESULTS
+    INFERENCE_RESULTS --> CHOICE_HUMANREVIEW
+    CHOICE_HUMANREVIEW -.-> |"Yes"| CREATE_LS_TASK
+    CHOICE_HUMANREVIEW --> |"No<br>[to Revisions]"|ASSIGN_ROI_ID
+    S3_HALF ------o CREATE_LS_TASK
+    CREATE_LS_TASK --> HUMAN_REVIEW ---> |"[to Final]"|ASSIGN_ROI_ID
+    DB_ROI1 ---o |"ROI ID<br>Bbox Coords"|ASSIGN_ROI_ID
+
+    %% Save ROIs to Storage %%
+    S3_ROI_REVISIONS[("S3 · ROIs
+{site} / {ffid} / revisions /
+<br>Chip (Revision)
+{roiid} / {revision_id} / chip.png")]
+    S3_ROI_FINAL[("S3 · ROIs (Human Access)
+                  {site} / {ffid} / final /
+                  <br>Chip (Final)
+                  {roiid} / {roiid}.chip.png")]
+    DB_ROIS2[("DB - ROI Data")]
+    OUTPUT[\"Downstream Processes"\]
+
+    ASSIGN_ROI_ID -.-> |"Human Accessible Copy"|S3_ROI_FINAL
+    ASSIGN_ROI_ID ---> |"Chip"|S3_ROI_REVISIONS
+    ASSIGN_ROI_ID ---> |"ROI ID
+    BBox Coords
+    Class 
+    (Tooth / Denticle )
+    ( Fragment / Other)
+    + Provenance"|DB_ROIS2
+    S3_ROI_REVISIONS --> OUTPUT
+    DB_ROIS2 --> OUTPUT
+
+
+    classDef boldify stroke-width:5px;
+    class INPUT,TUNE_INFERENCE,CHOICE_HUMANREVIEW,HUMAN_REVIEW,OUTPUT boldify;

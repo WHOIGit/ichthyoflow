@@ -1,0 +1,69 @@
+flowchart TB
+
+    %% Data Sources %%
+    S3_ROI_CHIP[("S3 · ROIs
+                 {site} / {ffid} / revisions
+                 <br>ROI Chip
+                 {roiid}/{revision_id}/chip.png")]
+
+    DB_ROIS[("DB · ROI Data")]
+
+
+    %% Morphotype Inference %%
+    JOB_KICKOFF[/Kickoff ROI Classification/]
+    CHOICE_ROI_CLASS{"ROI Class?"}
+    DENTICLE_MODEL_INFERENCE["Denticle Multihead Classifer
+                              <br>n Output Heads"]
+    TOOTH_MODEL_INFERENCE["Tooth Multihead Classifier
+                           <br>m Output Heads"]
+
+    MORPHOTYPE_INFERENCE_RESULTS[["Morphotype Inference Results:
+                                  <br>Multiple Output Heads"]]
+
+    JOB_KICKOFF ---> CHOICE_ROI_CLASS
+
+    DB_ROIS --o|"ROI Class"| CHOICE_ROI_CLASS
+    S3_ROI_CHIP --o |"Chip (Revision)"|CHOICE_ROI_CLASS
+
+    CHOICE_ROI_CLASS -->|"Denticle"| DENTICLE_MODEL_INFERENCE
+    CHOICE_ROI_CLASS -->|"Tooth"| TOOTH_MODEL_INFERENCE
+
+    DENTICLE_MODEL_INFERENCE --> MORPHOTYPE_INFERENCE_RESULTS
+    TOOTH_MODEL_INFERENCE --> MORPHOTYPE_INFERENCE_RESULTS
+
+
+    %% Save Inference Results + Human Review %%
+    DB_MORPHOTYPE_INFERENCE[("DB · ROI Data
+                              <br>Inference Outputs
+                              + Provenance")]
+
+    CHOICE_HUMANVERIFY{Human<br>Verification?}
+    HUMAN_VERIFICATION_DEFERED(Defered)
+    CREATE_LS_MORPHOTYPE_TASK["Create LabelStudio Morphotype Tasks"]
+
+    HUMAN_MORPHOTYPE_REVIEW{{"Human corrects and validates morphotype annotations in LabelStudio"}}
+
+
+    MORPHOTYPE_INFERENCE_RESULTS --> |"Unverified"|DB_MORPHOTYPE_INFERENCE
+    DB_MORPHOTYPE_INFERENCE --> CHOICE_HUMANVERIFY
+    CHOICE_HUMANVERIFY -.-> |"Yes"|CREATE_LS_MORPHOTYPE_TASK
+    CHOICE_HUMANVERIFY --x |"No"|HUMAN_VERIFICATION_DEFERED
+
+    S3_ROI_CHIP --o |"Chip (Revision)"|CREATE_LS_MORPHOTYPE_TASK
+    CREATE_LS_MORPHOTYPE_TASK --> HUMAN_MORPHOTYPE_REVIEW
+
+
+    %% Save Validated Morphotypes %%
+    DB_MORPHOTYPE_FINAL[("DB · ROI Data
+                          <br>Validated Morpho Outputs
+                          Final Morphotype Type
+                          + Provenance")]
+
+    OUTPUT[\"Downstream Analyses"\]
+
+    HUMAN_MORPHOTYPE_REVIEW --> |"Verified"|DB_MORPHOTYPE_FINAL
+    DB_MORPHOTYPE_FINAL --> OUTPUT
+
+
+    classDef boldify stroke-width:5px;
+    class JOB_KICKOFF,S3_ROI_CHIPTUNE_MORPHOTYPE_INFERENCE,CHOICE_HUMANVERIFY,HUMAN_MORPHOTYPE_REVIEW,OUTPUT boldify;

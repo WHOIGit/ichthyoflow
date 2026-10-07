@@ -1,0 +1,53 @@
+---
+config:
+  layout: elk
+  elk:
+    mergeEdges: false
+    nodePlacementStrategy: NETWORK_SIMPLEX
+    preset: default
+---
+flowchart TB
+
+    %% Data Sources %%
+    INPUT[/Fullframe TIFF Imagery and CSV Heightmap/]
+    
+    DB_ROIS[("DB · ROI Data")]
+    S3_ROI_CHIP[("S3 · ROIs")]
+    S3_FULLFRAME[("S3 · Fullframes")]
+
+    DB_ROIS2[("DB · ROI Data")]
+    S3_ROI_CHIP2[("S3 · ROIs")]
+    
+    %% Processes %%
+    PROCESS_INJESTION[Ingestion and Object Detection]
+
+    PROCESS_MASKS[Masks and Features]
+    PROCESS_CLASSIFICATION[Morphotype Classification]
+
+    %% Ingestion %%
+    INPUT --> PROCESS_INJESTION
+    PROCESS_INJESTION --> |"Chip Revisions:
+                            - Model
+                            - Verified"|S3_ROI_CHIP
+    PROCESS_INJESTION --> |"- Fullres PNG
+                            - 3D NPY
+                            - Labelstudio
+                            - ZARR"|S3_FULLFRAME
+    PROCESS_INJESTION --> |"Bounding Boxes
+                            Classes
+                            + Provenance"|DB_ROIS
+
+    %% Mask Process %%
+    S3_ROI_CHIP --o |"Chip"|PROCESS_MASKS
+    S3_FULLFRAME --o |"Heightmap"|PROCESS_MASKS
+    PROCESS_MASKS --> |"Features<br>+ Provenance"|DB_ROIS2
+    PROCESS_MASKS --> |"Mask, Masked, 3D-Mask"|S3_ROI_CHIP2
+
+    %% Classification Process %%
+    S3_ROI_CHIP --o |Chip|PROCESS_CLASSIFICATION
+    DB_ROIS --o |Tooth / Denticle|PROCESS_CLASSIFICATION
+    PROCESS_CLASSIFICATION --> |"Morphotype Classes<br>+ Provenance"|DB_ROIS2
+
+
+    classDef boldify stroke-width:5px;
+    class INPUT,PROCESS_INJESTION,PROCESS_CLASSIFICATION,PROCESS_MASKS boldify;
