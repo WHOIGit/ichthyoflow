@@ -1,0 +1,63 @@
+# Spec Delta
+
+## Purpose
+
+Defines durable Prefect and Label Studio handoffs for ingestion, segmentation,
+feature extraction, and morphotype classification without retaining human work
+inside a running orchestration flow.
+
+## ADDED Requirements
+
+### Requirement: Automated tasks exchange durable references
+The system SHALL use validated task input and output records containing
+identifiers, revision references, checksums, and object-store keys. Tasks
+SHALL NOT require downstream tasks to receive fullframe imagery, masks, or
+heightmap arrays as transient orchestration results.
+
+#### Scenario: Retry reuses a durable inference result
+- **WHEN** an inference task is retried after it has persisted its result
+- **THEN** downstream work SHALL be able to consume the persisted reference
+  without requiring the prior task's in-memory result
+
+### Requirement: Ingestion persists inference before review
+The ingestion workflow SHALL create canonical fullframe products, persist an
+inference ROI revision, and then either commit it for downstream work or
+create a human review task.
+
+#### Scenario: Inference is routed for human ROI review
+- **WHEN** ROI review is requested
+- **THEN** the workflow SHALL persist the inference revision and return a
+  durable Label Studio task reference before ending
+
+### Requirement: Human review uses a separate import workflow
+The system SHALL import Label Studio exports through a later workflow rather
+than waiting for a reviewer in the originating automated workflow. The import
+SHALL append human-created, accepted, corrected, deleted, or split ROI and
+mask states with their parent revision references where applicable.
+
+#### Scenario: Reviewer corrects a bounding box
+- **WHEN** a Label Studio export changes an inferred bounding box
+- **THEN** the import workflow SHALL append a human ROI state, create the
+  coordinate-addressed chip, and record the inference revision as its parent
+
+### Requirement: Mask workflows persist inference before review
+The mask workflow SHALL persist mask products and a mask revision before
+creating an optional human mask-review task. A human mask import SHALL append
+a new mask revision and mask mark while retaining links to unchanged products
+when applicable.
+
+#### Scenario: Human corrects one mask
+- **WHEN** a reviewer changes one inferred mask
+- **THEN** the system SHALL append a new mask revision linked to the seed
+  revision and retain the unmodified inferred mask products as historical data
+
+### Requirement: Morphotype workflow routes by ROI class
+The morphotype workflow SHALL select each eligible ROI-object association,
+route tooth and denticle inputs to their respective classifiers, persist the
+inference revision, and optionally create a later human-review task.
+
+#### Scenario: Human morphotype review follows inference
+- **WHEN** a reviewer submits labels seeded from a morphotype inference
+- **THEN** the imported human revision SHALL reference that inference as its
+  parent and SHALL omit confidence values for human-supplied labels
+

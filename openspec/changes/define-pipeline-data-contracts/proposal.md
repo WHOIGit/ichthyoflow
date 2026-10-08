@@ -1,0 +1,51 @@
+# Proposal
+
+## Why
+
+The pipeline diagrams describe three connected image-processing processes, but
+they do not yet have durable contracts for identifiers, object storage,
+catalogue history, human review, or orchestration. Defining those contracts
+now prevents incompatible implementations of ingestion, masking, morphology,
+and review workflows.
+
+## What Changes
+
+- Define stable slide-zone, fullframe, ROI, object, coordinate, and
+  content-hash identifiers.
+- Establish immutable S3 paths for fullframes, ROI chips, and mask products.
+- Add Pydantic contracts for ingestion, masks/features, morphotype inference,
+  human revisions, provenance, and catalogue records.
+- Define append-only ROI and mask history using `roi_mark` and
+  `roi_mask_mark`, including human-created, corrected, deleted, and
+  multi-object ROI cases.
+- Integrate the catalogue with Improv-style image, provenance, and indexed
+  columnar records.
+- Define Prefect flow and task input/output contracts, including asynchronous
+  Label Studio task creation and export-import workflows.
+- Define versioned tooth and denticle multi-head taxonomy contracts, including
+  embeddings and human corrections seeded by inference.
+
+## Capabilities
+
+### New Capabilities
+
+- `pipeline-data-contracts`: Defines identifiers, immutable S3 asset paths,
+  append-only catalogue revisions, and object/ROI lineage.
+- `pipeline-orchestration-contracts`: Defines Prefect and Label Studio
+  workflow boundaries and durable task handoffs for the three pipeline
+  processes.
+- `morphotype-taxonomy-contracts`: Defines versioned tooth and denticle
+  multi-head morphology records and queryable outputs.
+
+### Modified Capabilities
+
+None.
+
+## Impact
+
+- New `schemas/` Pydantic modules and generated taxonomy modules.
+- Pipeline implementations for ingestion, masking/features, and morphotype
+  classification.
+- S3-compatible storage producers and readers.
+- Improv columnar-store integration and index-table plugins.
+- Prefect and Label Studio integrations.
