@@ -1,0 +1,1369 @@
+{
+  "Z1": {
+    "category_name": "Ichthyolith Type",
+    "classes": {
+      "1": {
+        "morphocode": "Z1.1",
+        "label": "Tooth"
+      },
+      "2": {
+        "morphocode": "Z1.2",
+        "label": "Denticle"
+      },
+      "3": {
+        "morphocode": "Z1.3",
+        "label": "Other microfossil"
+      },
+      "4": {
+        "morphocode": "Z1.4",
+        "label": "Excess image/artifact"
+      }
+    }
+  },
+  "A1": {
+    "category_name": "Shape",
+    "classes": {
+      "1": {
+        "morphocode": "A1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "A1.1",
+        "label": "Spine"
+      },
+      "3": {
+        "morphocode": "A1.2",
+        "label": "Cruciform"
+      },
+      "4": {
+        "morphocode": "A1.3",
+        "label": "Circular or oval"
+      },
+      "5": {
+        "morphocode": "A1.4",
+        "label": "Spade"
+      },
+      "6": {
+        "morphocode": "A1.5",
+        "label": "Diamond/Rectangle/(Can be asymmetrical/kite-like)"
+      },
+      "7": {
+        "morphocode": "A1.6",
+        "label": "Elongated Asymmetrical"
+      },
+      "8": {
+        "morphocode": "A1.7",
+        "label": "Irregular/ other"
+      },
+      "9": {
+        "morphocode": "A1.8",
+        "label": "\"Fan-like\""
+      },
+      "10": {
+        "morphocode": "A1.9",
+        "label": "Triangular or Arrow-like"
+      }
+    }
+  },
+  "A2": {
+    "category_name": "Spades",
+    "classes": {
+      "1": {
+        "morphocode": "A2.0",
+        "label": "Not a Spade/too broken to code"
+      },
+      "2": {
+        "morphocode": "A2.1",
+        "label": "Rounded Spade"
+      },
+      "3": {
+        "morphocode": "A2.2",
+        "label": "Squared Spade"
+      },
+      "4": {
+        "morphocode": "A2.3",
+        "label": "Pointed Spade"
+      },
+      "5": {
+        "morphocode": "A2.4",
+        "label": "Stretched Spade"
+      },
+      "6": {
+        "morphocode": "A2.5",
+        "label": "Lobed Spade"
+      },
+      "7": {
+        "morphocode": "A2.6",
+        "label": "Irregular"
+      }
+    }
+  },
+  "B1": {
+    "category_name": "Anterior shape (old Base)",
+    "classes": {
+      "1": {
+        "morphocode": "B1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "B1.1",
+        "label": "Straight (flat)"
+      },
+      "3": {
+        "morphocode": "B1.2",
+        "label": "Rounded"
+      },
+      "4": {
+        "morphocode": "B1.3",
+        "label": "Pointed (vertex)"
+      },
+      "5": {
+        "morphocode": "B1.4",
+        "label": "Denticle lacks directionality/Cannot discern anterior"
+      }
+    }
+  },
+  "B2": {
+    "category_name": "Anterior Margin Macro Texture Description",
+    "classes": {
+      "1": {
+        "morphocode": "B2.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "B2.1",
+        "label": "Smooth"
+      },
+      "3": {
+        "morphocode": "B2.2",
+        "label": "Scalloped margin texture"
+      },
+      "4": {
+        "morphocode": "B2.3",
+        "label": "Pointed margin texture"
+      },
+      "5": {
+        "morphocode": "B2.4",
+        "label": "Anterior is a vertex"
+      }
+    }
+  },
+  "B3": {
+    "category_name": "Posterior Margin Micro Texture",
+    "classes": {
+      "1": {
+        "morphocode": "B3.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "B3.1",
+        "label": "Smooth"
+      },
+      "3": {
+        "morphocode": "B3.2",
+        "label": "Distinct serrated"
+      }
+    }
+  },
+  "C1": {
+    "category_name": "Posterior shape (old Tip)",
+    "classes": {
+      "1": {
+        "morphocode": "C1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "C1.1",
+        "label": "Straight (flat)"
+      },
+      "3": {
+        "morphocode": "C1.2",
+        "label": "Rounded"
+      },
+      "4": {
+        "morphocode": "C1.3",
+        "label": "Pointed (vertex)"
+      },
+      "5": {
+        "morphocode": "C1.4",
+        "label": "Denticle lacks directionality/Cannot discern posterior"
+      }
+    }
+  },
+  "C2": {
+    "category_name": "Posterior Margin Macro Texture Description",
+    "classes": {
+      "1": {
+        "morphocode": "C2.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "C2.1",
+        "label": "Smooth"
+      },
+      "3": {
+        "morphocode": "C2.2",
+        "label": "Scalloped margin texture"
+      },
+      "4": {
+        "morphocode": "C2.3",
+        "label": "Pointed margin texture"
+      },
+      "5": {
+        "morphocode": "C2.4",
+        "label": "Posterior is a vertex"
+      }
+    }
+  },
+  "C3": {
+    "category_name": "Posterior Margin Micro Texture",
+    "classes": {
+      "1": {
+        "morphocode": "C3.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "C3.1",
+        "label": "Smooth"
+      },
+      "3": {
+        "morphocode": "C3.2",
+        "label": "Distinct serrated"
+      }
+    }
+  },
+  "D1": {
+    "category_name": "Planes of Symmetry",
+    "classes": {
+      "1": {
+        "morphocode": "D1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "D1.1",
+        "label": "nan"
+      },
+      "3": {
+        "morphocode": "D1.2",
+        "label": "one"
+      },
+      "4": {
+        "morphocode": "D1.3",
+        "label": "two"
+      },
+      "5": {
+        "morphocode": "D1.4",
+        "label": "radial"
+      }
+    }
+  },
+  "E1": {
+    "category_name": "# of cusps",
+    "classes": {
+      "1": {
+        "morphocode": "E1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "E1.1",
+        "label": "nan"
+      },
+      "3": {
+        "morphocode": "E1.2",
+        "label": "one"
+      },
+      "4": {
+        "morphocode": "E1.3",
+        "label": "two"
+      },
+      "5": {
+        "morphocode": "E1.4",
+        "label": "three"
+      },
+      "6": {
+        "morphocode": "E1.5",
+        "label": "four"
+      },
+      "7": {
+        "morphocode": "E1.6",
+        "label": "five"
+      },
+      "8": {
+        "morphocode": "E1.7",
+        "label": "six"
+      },
+      "9": {
+        "morphocode": "E1.8",
+        "label": "seven"
+      },
+      "10": {
+        "morphocode": "E1.9",
+        "label": "eight"
+      },
+      "11": {
+        "morphocode": "E1.10",
+        "label": "nine"
+      },
+      "12": {
+        "morphocode": "E1.11",
+        "label": "ten or more"
+      }
+    }
+  },
+  "E2": {
+    "category_name": "Cusps definition",
+    "classes": {
+      "1": {
+        "morphocode": "E2.0",
+        "label": "No cusps or too broken to code"
+      },
+      "2": {
+        "morphocode": "E2.1",
+        "label": "Ridges not associated with cusps"
+      },
+      "3": {
+        "morphocode": "E2.2",
+        "label": "Cusps defined by ridges"
+      },
+      "4": {
+        "morphocode": "E2.3",
+        "label": "Some cusps defined by ridges/some ridges associated with cusps"
+      }
+    }
+  },
+  "E3": {
+    "category_name": "Cusp Similarity",
+    "classes": {
+      "1": {
+        "morphocode": "E3.0",
+        "label": "No cusps/one cusp or too broken to code"
+      },
+      "2": {
+        "morphocode": "E3.1",
+        "label": "Cusps are same length/width/shape"
+      },
+      "3": {
+        "morphocode": "E3.2",
+        "label": "Central cusp is distinct"
+      },
+      "4": {
+        "morphocode": "E3.3",
+        "label": "cusps opposite each other are similar, cusps next to each other are distinct"
+      },
+      "5": {
+        "morphocode": "E3.4",
+        "label": "Irregular"
+      }
+    }
+  },
+  "E4": {
+    "category_name": "Cusp Relative Length",
+    "classes": {
+      "1": {
+        "morphocode": "E4.0",
+        "label": "No cusps or too broken to code"
+      },
+      "2": {
+        "morphocode": "E4.1",
+        "label": "¼ > x"
+      },
+      "3": {
+        "morphocode": "E4.2",
+        "label": "¼ < x < ½"
+      },
+      "4": {
+        "morphocode": "E4.3",
+        "label": "½ < x"
+      }
+    }
+  },
+  "F1": {
+    "category_name": "Ridge System",
+    "classes": {
+      "1": {
+        "morphocode": "F1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "F1.1",
+        "label": "Smooth"
+      },
+      "3": {
+        "morphocode": "F1.2",
+        "label": "Linear (can tell directionality-anterior/posterior, ridges only curve in a max. 1 way-not wavy)"
+      },
+      "4": {
+        "morphocode": "F1.3",
+        "label": "Geometric (Central branching pattern)"
+      },
+      "5": {
+        "morphocode": "F1.4",
+        "label": "Meandering ridges (ridges curve or intersect in more than 1 way/direction)"
+      },
+      "6": {
+        "morphocode": "F1.5",
+        "label": "Spine"
+      },
+      "7": {
+        "morphocode": "F1.6",
+        "label": "Branching (can tell directionality but ridges curve or intersect in more than 1 way)"
+      }
+    }
+  },
+  "G1": {
+    "category_name": "Number of ridge segments",
+    "classes": {
+      "1": {
+        "morphocode": "G1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "G1.1",
+        "label": "nan"
+      },
+      "3": {
+        "morphocode": "G1.2",
+        "label": "one"
+      },
+      "4": {
+        "morphocode": "G1.3",
+        "label": "two"
+      },
+      "5": {
+        "morphocode": "G1.4",
+        "label": "three"
+      },
+      "6": {
+        "morphocode": "G1.5",
+        "label": "four"
+      },
+      "7": {
+        "morphocode": "G1.6",
+        "label": "five"
+      },
+      "8": {
+        "morphocode": "G1.7",
+        "label": "six-ten"
+      },
+      "9": {
+        "morphocode": "G1.8",
+        "label": "eleven or more"
+      }
+    }
+  },
+  "G2": {
+    "category_name": "Number of independent ridges",
+    "classes": {
+      "1": {
+        "morphocode": "G2.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "G2.1",
+        "label": "nan"
+      },
+      "3": {
+        "morphocode": "G2.2",
+        "label": "one"
+      },
+      "4": {
+        "morphocode": "G2.3",
+        "label": "two"
+      },
+      "5": {
+        "morphocode": "G2.4",
+        "label": "three"
+      },
+      "6": {
+        "morphocode": "G2.5",
+        "label": "four"
+      },
+      "7": {
+        "morphocode": "G2.6",
+        "label": "five"
+      },
+      "8": {
+        "morphocode": "G2.7",
+        "label": "six or more"
+      }
+    }
+  },
+  "G3": {
+    "category_name": "Ridge outgrowths",
+    "classes": {
+      "1": {
+        "morphocode": "G3.0",
+        "label": "no ridges or too broken to code"
+      },
+      "2": {
+        "morphocode": "G3.1",
+        "label": "no ridge outgrowths"
+      },
+      "3": {
+        "morphocode": "G3.2",
+        "label": "one ridge outgrowth"
+      },
+      "4": {
+        "morphocode": "G3.3",
+        "label": "two ridge outgrowths"
+      }
+    }
+  },
+  "H1": {
+    "category_name": "Ridge Orientation",
+    "classes": {
+      "1": {
+        "morphocode": "H1.0",
+        "label": "Only one Ridge/No Ridges or too broken to code"
+      },
+      "2": {
+        "morphocode": "H1.1",
+        "label": "Parallel"
+      },
+      "3": {
+        "morphocode": "H1.2",
+        "label": "Converges from anterior"
+      },
+      "4": {
+        "morphocode": "H1.3",
+        "label": "Diverges from anterior"
+      },
+      "5": {
+        "morphocode": "H1.4",
+        "label": "Diverges then converges"
+      },
+      "6": {
+        "morphocode": "H1.5",
+        "label": "Ridges intesect/branch"
+      },
+      "7": {
+        "morphocode": "H1.6",
+        "label": "Apex Radial (spine)"
+      },
+      "8": {
+        "morphocode": "H1.7",
+        "label": "Irregular/other/no discernable anterior/posterior"
+      },
+      "9": {
+        "morphocode": "H1.8",
+        "label": "Multiple"
+      }
+    }
+  },
+  "I1": {
+    "category_name": "Central Ridge(s) or trough Disparity",
+    "classes": {
+      "1": {
+        "morphocode": "I1.0",
+        "label": "No ridges or too broken to code"
+      },
+      "2": {
+        "morphocode": "I1.1",
+        "label": "No central ridge"
+      },
+      "3": {
+        "morphocode": "I1.2",
+        "label": "Only one Ridge"
+      },
+      "4": {
+        "morphocode": "I1.3",
+        "label": "Same as other ridges"
+      },
+      "5": {
+        "morphocode": "I1.4",
+        "label": "Distinct shape/size from other ridges"
+      }
+    }
+  },
+  "I2": {
+    "category_name": "Central Ridge Directionality",
+    "classes": {
+      "1": {
+        "morphocode": "I2.0",
+        "label": "None or too broken to code"
+      },
+      "2": {
+        "morphocode": "I2.1",
+        "label": "Straight"
+      },
+      "3": {
+        "morphocode": "I2.2",
+        "label": "Curved"
+      },
+      "4": {
+        "morphocode": "I2.3",
+        "label": "Meandering"
+      }
+    }
+  },
+  "I3": {
+    "category_name": "Central Ridge Width",
+    "classes": {
+      "1": {
+        "morphocode": "I3.0",
+        "label": "None or too broken to code"
+      },
+      "2": {
+        "morphocode": "I3.1",
+        "label": "Parallel"
+      },
+      "3": {
+        "morphocode": "I3.2",
+        "label": "Triangular widening from anterior"
+      },
+      "4": {
+        "morphocode": "I3.3",
+        "label": "Triangular thinning from anterior"
+      },
+      "5": {
+        "morphocode": "I3.4",
+        "label": "Diamond-like"
+      },
+      "6": {
+        "morphocode": "I3.5",
+        "label": "Creates a Central Trough"
+      },
+      "7": {
+        "morphocode": "I3.6",
+        "label": "Irregular"
+      }
+    }
+  },
+  "J1": {
+    "category_name": "Non-Central Ridge Directionality",
+    "classes": {
+      "1": {
+        "morphocode": "J1.0",
+        "label": "None/only one ridge or too broken to code"
+      },
+      "2": {
+        "morphocode": "J1.1",
+        "label": "Straight"
+      },
+      "3": {
+        "morphocode": "J1.2",
+        "label": "Concave Curved"
+      },
+      "4": {
+        "morphocode": "J1.3",
+        "label": "Convex Curved"
+      },
+      "5": {
+        "morphocode": "J1.4",
+        "label": "Meandering"
+      },
+      "6": {
+        "morphocode": "J1.5",
+        "label": "Combination"
+      }
+    }
+  },
+  "J2": {
+    "category_name": "Non Central Ridge Width",
+    "classes": {
+      "1": {
+        "morphocode": "J2.0",
+        "label": "None or too broken to code"
+      },
+      "2": {
+        "morphocode": "J2.1",
+        "label": "Parallel"
+      },
+      "3": {
+        "morphocode": "J2.2",
+        "label": "Triangular widening from anterior"
+      },
+      "4": {
+        "morphocode": "J2.3",
+        "label": "Triangular thinning from anterior"
+      },
+      "5": {
+        "morphocode": "J2.4",
+        "label": "Diamond-like"
+      },
+      "6": {
+        "morphocode": "J2.5",
+        "label": "Creates Troughs"
+      },
+      "7": {
+        "morphocode": "J2.6",
+        "label": "Irregular/ Combination"
+      }
+    }
+  },
+  "K1": {
+    "category_name": "Central Ridge System Shape",
+    "classes": {
+      "1": {
+        "morphocode": "K1.0",
+        "label": "No Ridges or too broken to code"
+      },
+      "2": {
+        "morphocode": "K1.1",
+        "label": "Ridges present but no central shape observed"
+      },
+      "3": {
+        "morphocode": "K1.2",
+        "label": "Circular/oval"
+      },
+      "4": {
+        "morphocode": "K1.3",
+        "label": "Triangular"
+      },
+      "5": {
+        "morphocode": "K1.4",
+        "label": "Quadrilateral"
+      },
+      "6": {
+        "morphocode": "K1.5",
+        "label": "Pentagonal"
+      },
+      "7": {
+        "morphocode": "K1.6",
+        "label": "Hexagon"
+      },
+      "8": {
+        "morphocode": "K1.7",
+        "label": "Heptagon"
+      },
+      "9": {
+        "morphocode": "K1.8",
+        "label": "Mound"
+      },
+      "10": {
+        "morphocode": "K1.9",
+        "label": "Octagon"
+      },
+      "11": {
+        "morphocode": "K1.10",
+        "label": "Multiple"
+      },
+      "12": {
+        "morphocode": "K1.11",
+        "label": "Irregular"
+      }
+    }
+  },
+  "K2": {
+    "category_name": "Central Ridge System Shape planes of symmetry",
+    "classes": {
+      "1": {
+        "morphocode": "K2.0",
+        "label": "No central shape or too broken to code"
+      },
+      "2": {
+        "morphocode": "K2.1",
+        "label": "central shape but no plane of symmetry"
+      },
+      "3": {
+        "morphocode": "K2.2",
+        "label": "one"
+      },
+      "4": {
+        "morphocode": "K2.3",
+        "label": "two"
+      },
+      "5": {
+        "morphocode": "K2.4",
+        "label": "radial"
+      }
+    }
+  },
+  "L1": {
+    "category_name": "Ridge length",
+    "classes": {
+      "1": {
+        "morphocode": "L1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "L1.1",
+        "label": "No Ridges"
+      },
+      "3": {
+        "morphocode": "L1.2",
+        "label": "Ridge length=lateral length"
+      },
+      "4": {
+        "morphocode": "L1.3",
+        "label": "Ridge ends mid crown/ Ridge begins mid crown"
+      },
+      "5": {
+        "morphocode": "L1.4",
+        "label": "Ridge begins and ends mid crown"
+      },
+      "6": {
+        "morphocode": "L1.5",
+        "label": "Includes ridges described by a combination of 1,2,3"
+      }
+    }
+  },
+  "L2": {
+    "category_name": "Ridge Definition",
+    "classes": {
+      "1": {
+        "morphocode": "L2.0",
+        "label": "No Ridges or too broken to code"
+      },
+      "2": {
+        "morphocode": "L2.1",
+        "label": "Not Clearly Defined"
+      },
+      "3": {
+        "morphocode": "L2.2",
+        "label": "Clearly defined on part of the crown but gets shallower and does not extend to full length of denticle"
+      },
+      "4": {
+        "morphocode": "L2.3",
+        "label": "Clearly Defined"
+      },
+      "5": {
+        "morphocode": "L2.4",
+        "label": "Only the central ridge is clearly defined"
+      }
+    }
+  },
+  "L3": {
+    "category_name": "Ridge/Ridge Height",
+    "classes": {
+      "1": {
+        "morphocode": "L3.0",
+        "label": "None or too broken to code"
+      },
+      "2": {
+        "morphocode": "L3.1",
+        "label": "Only one ridge"
+      },
+      "3": {
+        "morphocode": "L3.2",
+        "label": "equal ridge heights"
+      },
+      "4": {
+        "morphocode": "L3.3",
+        "label": "Variable ridge height"
+      }
+    }
+  },
+  "L4": {
+    "category_name": "Ridge/Trough Angularity",
+    "classes": {
+      "1": {
+        "morphocode": "L4.0",
+        "label": "No ridges or too broken to code"
+      },
+      "2": {
+        "morphocode": "L4.1",
+        "label": "Ridge profiles or trough are rounded"
+      },
+      "3": {
+        "morphocode": "L4.2",
+        "label": "Ridge profiles or troughs are triangular"
+      },
+      "4": {
+        "morphocode": "L4.3",
+        "label": "Ridge profiles or troughs are funnel shapes (rounded with a skinnier point)"
+      },
+      "5": {
+        "morphocode": "L4.4",
+        "label": "Ridge profiles or troughs are variable or described by another shape"
+      },
+      "6": {
+        "morphocode": "L4.5",
+        "label": "Ridge profiles or troughs are rectangular"
+      }
+    }
+  },
+  "M1": {
+    "category_name": "# of depression",
+    "classes": {
+      "1": {
+        "morphocode": "M1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "M1.1",
+        "label": "nan"
+      },
+      "3": {
+        "morphocode": "M1.2",
+        "label": "one"
+      },
+      "4": {
+        "morphocode": "M1.3",
+        "label": "two"
+      },
+      "5": {
+        "morphocode": "M1.4",
+        "label": "three"
+      },
+      "6": {
+        "morphocode": "M1.5",
+        "label": "four"
+      },
+      "7": {
+        "morphocode": "M1.6",
+        "label": "five or more"
+      },
+      "8": {
+        "morphocode": "M1.7",
+        "label": "Multiple depressions (>2) but denticle is broken so unable to discern precise number"
+      }
+    }
+  },
+  "M2": {
+    "category_name": "Depression(s) type",
+    "classes": {
+      "1": {
+        "morphocode": "M2.0",
+        "label": "No depression or too broken to code"
+      },
+      "2": {
+        "morphocode": "M2.1",
+        "label": "Thumbprint (surface layer)"
+      },
+      "3": {
+        "morphocode": "M2.2",
+        "label": "Open tunnel (partially covered)"
+      },
+      "4": {
+        "morphocode": "M2.3",
+        "label": "Dimples (depressions surrounded by ridges)"
+      }
+    }
+  },
+  "M3": {
+    "category_name": "Location of depression",
+    "classes": {
+      "1": {
+        "morphocode": "M3.0",
+        "label": "No depression or too broken to code"
+      },
+      "2": {
+        "morphocode": "M3.1",
+        "label": "Central depression"
+      },
+      "3": {
+        "morphocode": "M3.2",
+        "label": "Close to edge depression"
+      },
+      "4": {
+        "morphocode": "M3.3",
+        "label": "Both central and edge depressions"
+      }
+    }
+  },
+  "M4": {
+    "category_name": "Shape of dimple(s)",
+    "classes": {
+      "1": {
+        "morphocode": "M4.0",
+        "label": "none or too broken to code"
+      },
+      "2": {
+        "morphocode": "M4.1",
+        "label": "circle"
+      },
+      "3": {
+        "morphocode": "M4.2",
+        "label": "Elongated"
+      },
+      "4": {
+        "morphocode": "M4.3",
+        "label": "Teardrop (smooth curve)"
+      },
+      "5": {
+        "morphocode": "M4.4",
+        "label": "Square/quadrilateral"
+      },
+      "6": {
+        "morphocode": "M4.5",
+        "label": "Pentagon"
+      },
+      "7": {
+        "morphocode": "M4.6",
+        "label": "Irregular"
+      },
+      "8": {
+        "morphocode": "M4.7",
+        "label": "Multiple different shapes"
+      }
+    }
+  },
+  "N1": {
+    "category_name": "Secondary Ridge Features",
+    "classes": {
+      "1": {
+        "morphocode": "N1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "N1.1",
+        "label": "No Ridges"
+      },
+      "3": {
+        "morphocode": "N1.2",
+        "label": "No secondary ridge features"
+      },
+      "4": {
+        "morphocode": "N1.3",
+        "label": "Micro-reliefs on ridges"
+      },
+      "5": {
+        "morphocode": "N1.4",
+        "label": "Honeycomb surface texture"
+      },
+      "6": {
+        "morphocode": "N1.5",
+        "label": "Wavy surface texture"
+      },
+      "7": {
+        "morphocode": "N1.6",
+        "label": "Honeycomb/wavey combination surface texture"
+      },
+      "8": {
+        "morphocode": "N1.7",
+        "label": "Vertical protrusion(s) on ridges"
+      },
+      "9": {
+        "morphocode": "N1.8",
+        "label": "Pockmarks"
+      }
+    }
+  },
+  "N2": {
+    "category_name": "Surface Texture Location",
+    "classes": {
+      "1": {
+        "morphocode": "N2.0",
+        "label": "None/too broken to code"
+      },
+      "2": {
+        "morphocode": "N2.1",
+        "label": "Ridges only"
+      },
+      "3": {
+        "morphocode": "N2.2",
+        "label": "Crown and ridges"
+      },
+      "4": {
+        "morphocode": "N2.3",
+        "label": "Crown except ridges"
+      },
+      "5": {
+        "morphocode": "N2.4",
+        "label": "Anterior of crown only"
+      },
+      "6": {
+        "morphocode": "N2.5",
+        "label": "Middle of crown only"
+      },
+      "7": {
+        "morphocode": "N2.6",
+        "label": "Posterior of crown only"
+      },
+      "8": {
+        "morphocode": "N2.7",
+        "label": "Edges of crown only"
+      }
+    }
+  },
+  "N3": {
+    "category_name": "Surface Texture Coverage",
+    "classes": {
+      "1": {
+        "morphocode": "N3.0",
+        "label": "None/too broken to code"
+      },
+      "2": {
+        "morphocode": "N3.1",
+        "label": "Less than 30%"
+      },
+      "3": {
+        "morphocode": "N3.2",
+        "label": "Between 30% and 70%"
+      },
+      "4": {
+        "morphocode": "N3.3",
+        "label": "Greater than 70%"
+      }
+    }
+  },
+  "O1": {
+    "category_name": "Overall base shape",
+    "classes": {
+      "1": {
+        "morphocode": "O1.0",
+        "label": "Base not preserved/too broken to code"
+      },
+      "2": {
+        "morphocode": "O1.1",
+        "label": "Kite shaped"
+      },
+      "3": {
+        "morphocode": "O1.2",
+        "label": "Kite/cruciform shaped"
+      },
+      "4": {
+        "morphocode": "O1.3",
+        "label": "Kite/cruciform shaped missing 1/4 of the cross ridges/extensions"
+      },
+      "5": {
+        "morphocode": "O1.4",
+        "label": "Rhombus shaped"
+      },
+      "6": {
+        "morphocode": "O1.5",
+        "label": "Rounded rhombus"
+      },
+      "7": {
+        "morphocode": "O1.6",
+        "label": "Stretched rhombus"
+      },
+      "8": {
+        "morphocode": "O1.7",
+        "label": "Trapazoid/rhombus hybrid (rhombus like but with a flat anterior edge)"
+      },
+      "9": {
+        "morphocode": "O1.8",
+        "label": "Oval/oval like"
+      },
+      "10": {
+        "morphocode": "O1.9",
+        "label": "Circular"
+      },
+      "11": {
+        "morphocode": "O1.10",
+        "label": "Tree roots (irregular with many radiating ridges)"
+      },
+      "12": {
+        "morphocode": "O1.11",
+        "label": "Mirrors crown shape"
+      },
+      "13": {
+        "morphocode": "O1.12",
+        "label": "Base mirrors crown shape and there is no distinct separation between crown and base (no peduncle)"
+      }
+    }
+  },
+  "O2": {
+    "category_name": "Base width/length",
+    "classes": {
+      "1": {
+        "morphocode": "O2.0",
+        "label": "Base not preserved/too broken to code"
+      },
+      "2": {
+        "morphocode": "O2.1",
+        "label": "Equal width and length"
+      },
+      "3": {
+        "morphocode": "O2.2",
+        "label": "Wider than long"
+      },
+      "4": {
+        "morphocode": "O2.3",
+        "label": "Longer than wide"
+      },
+      "5": {
+        "morphocode": "O2.4",
+        "label": "Unequal width and length (no directionality)"
+      }
+    }
+  },
+  "O3": {
+    "category_name": "Crown to base ratio",
+    "classes": {
+      "1": {
+        "morphocode": "O3.0",
+        "label": "Base not preserved/too broken to code"
+      },
+      "2": {
+        "morphocode": "O3.1",
+        "label": "Crown and base have the same area"
+      },
+      "3": {
+        "morphocode": "O3.2",
+        "label": "Crown has a larger area"
+      },
+      "4": {
+        "morphocode": "O3.3",
+        "label": "Base has a larger area"
+      }
+    }
+  },
+  "O4": {
+    "category_name": "Number of Grooves",
+    "classes": {
+      "1": {
+        "morphocode": "O4.0",
+        "label": "Base not preserved/too broken to code"
+      },
+      "2": {
+        "morphocode": "O4.1",
+        "label": "No grooves, completely rounded/smooth"
+      },
+      "3": {
+        "morphocode": "O4.2",
+        "label": "One"
+      },
+      "4": {
+        "morphocode": "O4.3",
+        "label": "Two"
+      },
+      "5": {
+        "morphocode": "O4.4",
+        "label": "Three"
+      },
+      "6": {
+        "morphocode": "O4.5",
+        "label": "Four"
+      },
+      "7": {
+        "morphocode": "O4.6",
+        "label": "Five"
+      },
+      "8": {
+        "morphocode": "O4.7",
+        "label": "Six (plus)"
+      }
+    }
+  },
+  "O5": {
+    "category_name": "Root foramen opening shape",
+    "classes": {
+      "1": {
+        "morphocode": "O5.0",
+        "label": "Base not preserved/too broken to code"
+      },
+      "2": {
+        "morphocode": "O5.1",
+        "label": "No root opening"
+      },
+      "3": {
+        "morphocode": "O5.2",
+        "label": "Rhombus"
+      },
+      "4": {
+        "morphocode": "O5.3",
+        "label": "Elipse"
+      },
+      "5": {
+        "morphocode": "O5.4",
+        "label": "Arc"
+      },
+      "6": {
+        "morphocode": "O5.5",
+        "label": "Mirrors base shape with more rounded edges"
+      }
+    }
+  },
+  "O6": {
+    "category_name": "Root foramen location",
+    "classes": {
+      "1": {
+        "morphocode": "O6.0",
+        "label": "No root opening or base not preserved/too broken to code"
+      },
+      "2": {
+        "morphocode": "O6.1",
+        "label": "Center of base"
+      },
+      "3": {
+        "morphocode": "O6.2",
+        "label": "Anterior of base"
+      },
+      "4": {
+        "morphocode": "O6.3",
+        "label": "Posterior of base"
+      }
+    }
+  },
+  "O7": {
+    "category_name": "Peduncle height:width",
+    "classes": {
+      "1": {
+        "morphocode": "O7.0",
+        "label": "Base not preserved/too broken to code"
+      },
+      "2": {
+        "morphocode": "O7.1",
+        "label": "Equal width and height"
+      },
+      "3": {
+        "morphocode": "O7.2",
+        "label": "Wider than height"
+      },
+      "4": {
+        "morphocode": "O7.3",
+        "label": "Higher than width"
+      },
+      "5": {
+        "morphocode": "O7.4",
+        "label": "No Peduncle (sits flat on surface)"
+      }
+    }
+  },
+  "O8": {
+    "category_name": "Crown:root angle",
+    "classes": {
+      "1": {
+        "morphocode": "O8.0",
+        "label": "Base not preserved/too broken to code"
+      },
+      "2": {
+        "morphocode": "O8.1",
+        "label": "Perpendicular (Crown pointing directly up from base, e.g. spine)"
+      },
+      "3": {
+        "morphocode": "O8.2",
+        "label": "Obtuse (Crown pointing away from base)"
+      },
+      "4": {
+        "morphocode": "O8.3",
+        "label": "Parallel (Crown directly over Base)"
+      },
+      "5": {
+        "morphocode": "O8.4",
+        "label": "Acute (Crown pointing towards base)"
+      }
+    }
+  },
+  "O9": {
+    "category_name": "Base to crown connection location",
+    "classes": {
+      "1": {
+        "morphocode": "O9.0",
+        "label": "Base not preserved/too broken to code"
+      },
+      "2": {
+        "morphocode": "O9.1",
+        "label": "at anterior of crown"
+      },
+      "3": {
+        "morphocode": "O9.2",
+        "label": "at center of crown"
+      },
+      "4": {
+        "morphocode": "O9.3",
+        "label": "at posterior of crown"
+      }
+    }
+  },
+  "O10": {
+    "category_name": "Mound",
+    "classes": {
+      "1": {
+        "morphocode": "O10.0",
+        "label": "Base not preserved/too broken to code"
+      },
+      "2": {
+        "morphocode": "O10.1",
+        "label": "Not mounded"
+      },
+      "3": {
+        "morphocode": "O10.2",
+        "label": "Mounded"
+      }
+    }
+  }
+}

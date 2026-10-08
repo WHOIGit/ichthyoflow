@@ -2,7 +2,7 @@
 
 ## 1. Shared data and storage contracts
 
-- [ ] 1.1 Create the `schemas/` package and shared catalogue models for `szid`, `ffid`, `roiid`, `objid`, S3 references, provenance, ROI actions, and marked append-only records; verify validation accepts canonical IDs and rejects malformed IDs.
+- [x] 1.1 Create the `schemas/` package and shared catalogue models for `szid`, `ffid`, `roiid`, `objid`, S3 references, provenance, ROI actions, and marked append-only records; verify validation accepts canonical IDs and rejects malformed IDs.
 - [ ] 1.2 Implement the canonical `roi_coords` encoder/decoder using fixed-width hexadecimal `x1`, `y1`, `x2`, `y2` coordinates; verify round trips at image bounds and produces the agreed 16-character value.
 - [ ] 1.3 Implement fullframe, ROI-chip, hash-addressed mask, canonical-object, and special-object S3-key builders; verify generated keys match the agreed storage structure.
 - [ ] 1.4 Implement ROI-to-object association records, including the exceptional multi-object ROI case; verify a normal association and two independently linked objects can be persisted without overwriting history.
@@ -11,7 +11,7 @@
 
 - [ ] 2.1 Add ingestion schemas for fullframe input, canonical products, detection candidates, ROI revisions, human ROI imports, and deletion actions; verify class-only edits reuse a chip reference and bbox edits require a new coordinate key.
 - [ ] 2.2 Add mask and feature schemas for mask revisions, full mask checksums, mask-product references, feature dictionaries, and parent lineage; verify an eight-character S3 hash is checked against the full hash before reuse.
-- [ ] 2.3 Generate versioned tooth and denticle taxonomy modules from the coding references, including leaf-only Type values; verify every source label validates and an invalid Type label fails validation.
+- [x] 2.3 Generate versioned tooth and denticle taxonomy modules from the coding references, including leaf-only Type values; verify every source label validates and an invalid Type label fails validation.
 - [ ] 2.4 Add morphotype schemas and columnar index schemas for per-head labels/confidences, full inference JSON, embedding arrays, and human parent lineage; verify human records have null confidences and preserve their seed revision.
 
 ## 3. Catalogue and Improv integration

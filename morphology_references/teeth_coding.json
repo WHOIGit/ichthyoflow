@@ -1,0 +1,1425 @@
+{
+  "Z1": {
+    "category_name": "Ichthyolith Type",
+    "classes": {
+      "1": {
+        "morphocode": "Z1.1",
+        "label": "Tooth"
+      },
+      "2": {
+        "morphocode": "Z1.2",
+        "label": "Denticle"
+      },
+      "3": {
+        "morphocode": "Z1.3",
+        "label": "Other microfossil"
+      },
+      "4": {
+        "morphocode": "Z1.4",
+        "label": "Excess image/artifact"
+      }
+    }
+  },
+  "Z2": {
+    "category_name": "Degree of Fragmentation",
+    "classes": {
+      "1": {
+        "morphocode": "Z2.1",
+        "label": "No fragmentation - outline good"
+      },
+      "2": {
+        "morphocode": "Z2.2",
+        "label": "Some fragmentation - L/W good"
+      },
+      "3": {
+        "morphocode": "Z2.3",
+        "label": "Moderate fragmentaiton - traits discernable"
+      },
+      "4": {
+        "morphocode": "Z2.4",
+        "label": "Significant fragmentation - can't code"
+      }
+    }
+  },
+  "A1": {
+    "category_name": "Length",
+    "classes": {
+      "1": {
+        "morphocode": "A1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "A1.1",
+        "label": "Squat"
+      },
+      "3": {
+        "morphocode": "A1.2",
+        "label": "Medium"
+      },
+      "4": {
+        "morphocode": "A1.3",
+        "label": "Long"
+      },
+      "5": {
+        "morphocode": "A1.4",
+        "label": "Extra-long"
+      }
+    }
+  },
+  "A2": {
+    "category_name": "Depth",
+    "classes": {
+      "1": {
+        "morphocode": "A2.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "A2.1",
+        "label": "Flat"
+      },
+      "3": {
+        "morphocode": "A2.2",
+        "label": "Mid-depth"
+      },
+      "4": {
+        "morphocode": "A2.3",
+        "label": "Deep"
+      },
+      "5": {
+        "morphocode": "A2.4",
+        "label": "Asymmetrical"
+      }
+    }
+  },
+  "A3": {
+    "category_name": "Overall Shape",
+    "classes": {
+      "1": {
+        "morphocode": "A3.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "A3.1",
+        "label": "Triangle"
+      },
+      "3": {
+        "morphocode": "A3.2",
+        "label": "Rectangle"
+      },
+      "4": {
+        "morphocode": "A3.3",
+        "label": "Bulbous"
+      },
+      "5": {
+        "morphocode": "A3.4",
+        "label": "Stalked"
+      },
+      "6": {
+        "morphocode": "A3.5",
+        "label": "Half-dome"
+      },
+      "7": {
+        "morphocode": "A3.6",
+        "label": "Oval/Egg"
+      },
+      "8": {
+        "morphocode": "A3.7",
+        "label": "Asymmetrical Top"
+      },
+      "9": {
+        "morphocode": "A3.8",
+        "label": "Asymmetrical Bottom"
+      },
+      "10": {
+        "morphocode": "A3.9",
+        "label": "Multi-cusp"
+      }
+    }
+  },
+  "A4": {
+    "category_name": "(Triangle) Shape Modifiers",
+    "classes": {
+      "1": {
+        "morphocode": "A4.0",
+        "label": "Not a triangle or too broken to code"
+      },
+      "2": {
+        "morphocode": "A4.1",
+        "label": "Straight"
+      },
+      "3": {
+        "morphocode": "A4.2",
+        "label": "Concave"
+      },
+      "4": {
+        "morphocode": "A4.3",
+        "label": "Convex"
+      },
+      "5": {
+        "morphocode": "A4.4",
+        "label": "Funnel"
+      },
+      "6": {
+        "morphocode": "A4.5",
+        "label": "Right"
+      },
+      "7": {
+        "morphocode": "A4.6",
+        "label": "Asymmetrical"
+      }
+    }
+  },
+  "B1": {
+    "category_name": "Surface Texture",
+    "classes": {
+      "1": {
+        "morphocode": "B1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "B1.1",
+        "label": "Smooth"
+      },
+      "3": {
+        "morphocode": "B1.2",
+        "label": "Fingerprinted"
+      },
+      "4": {
+        "morphocode": "B1.3",
+        "label": "Furrowed"
+      },
+      "5": {
+        "morphocode": "B1.4",
+        "label": "Allen-wrench"
+      },
+      "6": {
+        "morphocode": "B1.5",
+        "label": "Spiraling striation"
+      },
+      "7": {
+        "morphocode": "B1.6",
+        "label": "Spiraling fingerprints"
+      },
+      "8": {
+        "morphocode": "B1.7",
+        "label": "Dimpled"
+      }
+    }
+  },
+  "B2": {
+    "category_name": "Add’l Modifiers",
+    "classes": {
+      "1": {
+        "morphocode": "B2.0",
+        "label": "No modifiers or too broken to code"
+      },
+      "2": {
+        "morphocode": "B2.1",
+        "label": "Cloudy"
+      },
+      "3": {
+        "morphocode": "B2.2",
+        "label": "Slinky"
+      },
+      "4": {
+        "morphocode": "B2.3",
+        "label": "Lipped"
+      }
+    }
+  },
+  "B3": {
+    "category_name": "Modifier Location",
+    "classes": {
+      "1": {
+        "morphocode": "B3.0",
+        "label": "No Modifiers or too broken to code"
+      },
+      "2": {
+        "morphocode": "B3.1",
+        "label": "Whole tooth"
+      },
+      "3": {
+        "morphocode": "B3.2",
+        "label": "One side"
+      },
+      "4": {
+        "morphocode": "B3.3",
+        "label": "Tip only"
+      },
+      "5": {
+        "morphocode": "B3.4",
+        "label": "Middle only"
+      },
+      "6": {
+        "morphocode": "B3.5",
+        "label": "Bottom only"
+      }
+    }
+  },
+  "C1": {
+    "category_name": "Curve Size",
+    "classes": {
+      "1": {
+        "morphocode": "C1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "C1.1",
+        "label": "Uncurved"
+      },
+      "3": {
+        "morphocode": "C1.2",
+        "label": "Minor curve"
+      },
+      "4": {
+        "morphocode": "C1.3",
+        "label": "Major curve"
+      },
+      "5": {
+        "morphocode": "C1.4",
+        "label": "Recurved"
+      }
+    }
+  },
+  "C2": {
+    "category_name": "Curve Location",
+    "classes": {
+      "1": {
+        "morphocode": "C2.0",
+        "label": "Uncurved or too broken to code"
+      },
+      "2": {
+        "morphocode": "C2.1",
+        "label": "Whole-tooth"
+      },
+      "3": {
+        "morphocode": "C2.2",
+        "label": "Tip-only"
+      },
+      "4": {
+        "morphocode": "C2.3",
+        "label": "Base-only"
+      }
+    }
+  },
+  "C3": {
+    "category_name": "Direction of Curve",
+    "classes": {
+      "1": {
+        "morphocode": "C3.0",
+        "label": "Uncurved or too broken to code"
+      },
+      "2": {
+        "morphocode": "C3.1",
+        "label": "Side-curve"
+      },
+      "3": {
+        "morphocode": "C3.2",
+        "label": "Curl-curve"
+      },
+      "4": {
+        "morphocode": "C3.3",
+        "label": "Multi-curve"
+      },
+      "5": {
+        "morphocode": "C3.4",
+        "label": "Cone-curve"
+      },
+      "6": {
+        "morphocode": "C3.5",
+        "label": "Spiral"
+      },
+      "7": {
+        "morphocode": "C3.6",
+        "label": "Scoop"
+      }
+    }
+  },
+  "D1": {
+    "category_name": "Tooth Sections",
+    "classes": {
+      "1": {
+        "morphocode": "D1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "D1.1",
+        "label": "One-part"
+      },
+      "3": {
+        "morphocode": "D1.2",
+        "label": "Two-part"
+      },
+      "4": {
+        "morphocode": "D1.3",
+        "label": "Three+ parts"
+      }
+    }
+  },
+  "D2": {
+    "category_name": "Base cross-section",
+    "classes": {
+      "1": {
+        "morphocode": "D2.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "D2.1",
+        "label": "Cone"
+      },
+      "3": {
+        "morphocode": "D2.2",
+        "label": "Triangle"
+      },
+      "4": {
+        "morphocode": "D2.3",
+        "label": "Rectangle"
+      },
+      "5": {
+        "morphocode": "D2.4",
+        "label": "Multi-pronged"
+      },
+      "6": {
+        "morphocode": "D2.5",
+        "label": "Asymmetrical"
+      }
+    }
+  },
+  "E1": {
+    "category_name": "Cusp Number",
+    "classes": {
+      "1": {
+        "morphocode": "E1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "E1.1",
+        "label": "One cusp/Single point"
+      },
+      "3": {
+        "morphocode": "E1.2",
+        "label": "2 cusps"
+      },
+      "4": {
+        "morphocode": "E1.3",
+        "label": "3 cusps"
+      },
+      "5": {
+        "morphocode": "E1.4",
+        "label": "4 cusps"
+      },
+      "6": {
+        "morphocode": "E1.5",
+        "label": "5 cusps"
+      },
+      "7": {
+        "morphocode": "E1.6",
+        "label": "6 or more cusps"
+      }
+    }
+  },
+  "E2": {
+    "category_name": "Muti-cusp Symmetry",
+    "classes": {
+      "1": {
+        "morphocode": "E2.0",
+        "label": "One cusp or too broken to code"
+      },
+      "2": {
+        "morphocode": "E2.1",
+        "label": "Symmetrical"
+      },
+      "3": {
+        "morphocode": "E2.2",
+        "label": "Asymmetrical"
+      }
+    }
+  },
+  "E3": {
+    "category_name": "Cusp Relative Size",
+    "classes": {
+      "1": {
+        "morphocode": "E3.0",
+        "label": "One cusp or too broken to code"
+      },
+      "2": {
+        "morphocode": "E3.1",
+        "label": "Same size"
+      },
+      "3": {
+        "morphocode": "E3.2",
+        "label": "Middle largest"
+      },
+      "4": {
+        "morphocode": "E3.3",
+        "label": "Outer larger"
+      },
+      "5": {
+        "morphocode": "E3.4",
+        "label": "Increasing in size along tooth"
+      }
+    }
+  },
+  "E4": {
+    "category_name": "Cusp Curvature/Directionailty",
+    "classes": {
+      "1": {
+        "morphocode": "E4.0",
+        "label": "One cusp or too broken to code"
+      },
+      "2": {
+        "morphocode": "E4.1",
+        "label": "Straight"
+      },
+      "3": {
+        "morphocode": "E4.2",
+        "label": "Same direction curve"
+      },
+      "4": {
+        "morphocode": "E4.3",
+        "label": "Outer cusps curve out"
+      },
+      "5": {
+        "morphocode": "E4.4",
+        "label": "Outer cusps curve in"
+      }
+    }
+  },
+  "E5": {
+    "category_name": "Cusp Shape Similarity",
+    "classes": {
+      "1": {
+        "morphocode": "E5.0",
+        "label": "One cusp or too broken to code"
+      },
+      "2": {
+        "morphocode": "E5.1",
+        "label": "All cusps same shape"
+      },
+      "3": {
+        "morphocode": "E5.2",
+        "label": "Middle cusp different"
+      },
+      "4": {
+        "morphocode": "E5.3",
+        "label": "Outer cusp different"
+      },
+      "5": {
+        "morphocode": "E5.4",
+        "label": "All cusps different"
+      }
+    }
+  },
+  "E6": {
+    "category_name": "Cusp Shape - inner/central",
+    "classes": {
+      "1": {
+        "morphocode": "E6.0",
+        "label": "One cusp or too broken to code"
+      },
+      "2": {
+        "morphocode": "E6.1",
+        "label": "Rounded triangle"
+      },
+      "3": {
+        "morphocode": "E6.2",
+        "label": "Pointed triangle"
+      },
+      "4": {
+        "morphocode": "E6.3",
+        "label": "Flat-topped"
+      },
+      "5": {
+        "morphocode": "E6.4",
+        "label": "Dome-shaped"
+      }
+    }
+  },
+  "E7": {
+    "category_name": "Cusp Shape - outer",
+    "classes": {
+      "1": {
+        "morphocode": "E7.0",
+        "label": "One cusp or too broken to code"
+      },
+      "2": {
+        "morphocode": "E7.1",
+        "label": "Rounded triangle"
+      },
+      "3": {
+        "morphocode": "E7.2",
+        "label": "Pointed triangle"
+      },
+      "4": {
+        "morphocode": "E7.3",
+        "label": "Flat-topped"
+      },
+      "5": {
+        "morphocode": "E7.4",
+        "label": "Dome-shaped"
+      }
+    }
+  },
+  "E8": {
+    "category_name": "Largest Cusp Relative Size",
+    "classes": {
+      "1": {
+        "morphocode": "E8.0",
+        "label": "One cusp or too broken to code"
+      },
+      "2": {
+        "morphocode": "E8.1",
+        "label": "All same size"
+      },
+      "3": {
+        "morphocode": "E8.2",
+        "label": "Largest <2x smallest"
+      },
+      "4": {
+        "morphocode": "E8.3",
+        "label": "Largest >2x smallest"
+      }
+    }
+  },
+  "E9": {
+    "category_name": "Cusp Arrangement on Tooth",
+    "classes": {
+      "1": {
+        "morphocode": "E9.0",
+        "label": "One cusp or too broken to code"
+      },
+      "2": {
+        "morphocode": "E9.1",
+        "label": "Straight"
+      },
+      "3": {
+        "morphocode": "E9.2",
+        "label": "Curved"
+      },
+      "4": {
+        "morphocode": "E9.3",
+        "label": "Clustered/Clumped"
+      }
+    }
+  },
+  "F1": {
+    "category_name": "Blade Number/Symmetry",
+    "classes": {
+      "1": {
+        "morphocode": "F1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "F1.1",
+        "label": "No blades"
+      },
+      "3": {
+        "morphocode": "F1.2",
+        "label": "Symmetrical"
+      },
+      "4": {
+        "morphocode": "F1.3",
+        "label": "Asymmetrical"
+      },
+      "5": {
+        "morphocode": "F1.4",
+        "label": "Single"
+      },
+      "6": {
+        "morphocode": "F1.5",
+        "label": "Multi-blade"
+      },
+      "7": {
+        "morphocode": "F1.6",
+        "label": "Different cusps have different blades"
+      }
+    }
+  },
+  "F2": {
+    "category_name": "Blade Width",
+    "classes": {
+      "1": {
+        "morphocode": "F2.0",
+        "label": "No blades or too broken to code"
+      },
+      "2": {
+        "morphocode": "F2.1",
+        "label": "Small"
+      },
+      "3": {
+        "morphocode": "F2.2",
+        "label": "Medium"
+      },
+      "4": {
+        "morphocode": "F2.3",
+        "label": "Large"
+      }
+    }
+  },
+  "F3": {
+    "category_name": "Blade Location",
+    "classes": {
+      "1": {
+        "morphocode": "F3.0",
+        "label": "No blades or too broken to code"
+      },
+      "2": {
+        "morphocode": "F3.1",
+        "label": "Upper"
+      },
+      "3": {
+        "morphocode": "F3.2",
+        "label": "Middle"
+      },
+      "4": {
+        "morphocode": "F3.3",
+        "label": "Lower"
+      },
+      "5": {
+        "morphocode": "F3.4",
+        "label": "Full-length"
+      }
+    }
+  },
+  "F4": {
+    "category_name": "Blade Length",
+    "classes": {
+      "1": {
+        "morphocode": "F4.0",
+        "label": "No blades or too broken to code"
+      },
+      "2": {
+        "morphocode": "F4.1",
+        "label": "(1/4)"
+      },
+      "3": {
+        "morphocode": "F4.2",
+        "label": "(1/3)"
+      },
+      "4": {
+        "morphocode": "F4.3",
+        "label": "(1/2)"
+      },
+      "5": {
+        "morphocode": "F4.4",
+        "label": "(3/4)"
+      },
+      "6": {
+        "morphocode": "F4.5",
+        "label": "Full-length"
+      }
+    }
+  },
+  "F5": {
+    "category_name": "Blade Shape",
+    "classes": {
+      "1": {
+        "morphocode": "F5.0",
+        "label": "No blades or too broken to code"
+      },
+      "2": {
+        "morphocode": "F5.1",
+        "label": "Straight"
+      },
+      "3": {
+        "morphocode": "F5.2",
+        "label": "Top-heavy"
+      },
+      "4": {
+        "morphocode": "F5.3",
+        "label": "Middle-heavy"
+      },
+      "5": {
+        "morphocode": "F5.4",
+        "label": "Bottom-heavy (flared)"
+      }
+    }
+  },
+  "F6": {
+    "category_name": "Blade Relative Location",
+    "classes": {
+      "1": {
+        "morphocode": "F6.0",
+        "label": "No blades or too broken to code"
+      },
+      "2": {
+        "morphocode": "F6.1",
+        "label": "Straight edge"
+      },
+      "3": {
+        "morphocode": "F6.2",
+        "label": "Outer-curve or long edge"
+      },
+      "4": {
+        "morphocode": "F6.3",
+        "label": "Inner-curve or short edge"
+      }
+    }
+  },
+  "F7": {
+    "category_name": "Blade Features",
+    "classes": {
+      "1": {
+        "morphocode": "F7.0",
+        "label": "No blades or too broken to code"
+      },
+      "2": {
+        "morphocode": "F7.1",
+        "label": "No blade features"
+      },
+      "3": {
+        "morphocode": "F7.2",
+        "label": "Bumps"
+      },
+      "4": {
+        "morphocode": "F7.3",
+        "label": "Serrations"
+      }
+    }
+  },
+  "F8": {
+    "category_name": "Blade Feature Location",
+    "classes": {
+      "1": {
+        "morphocode": "F8.0",
+        "label": "No blades/features or too broken to code"
+      },
+      "2": {
+        "morphocode": "F8.1",
+        "label": "Upper"
+      },
+      "3": {
+        "morphocode": "F8.2",
+        "label": "Middle"
+      },
+      "4": {
+        "morphocode": "F8.3",
+        "label": "Lower"
+      },
+      "5": {
+        "morphocode": "F8.4",
+        "label": "Full-length"
+      }
+    }
+  },
+  "G2": {
+    "category_name": "Blade Width",
+    "classes": {
+      "1": {
+        "morphocode": "G2.0",
+        "label": "No blades or too broken to code"
+      },
+      "2": {
+        "morphocode": "G2.1",
+        "label": "Small"
+      },
+      "3": {
+        "morphocode": "G2.2",
+        "label": "Medium"
+      },
+      "4": {
+        "morphocode": "G2.3",
+        "label": "Large"
+      }
+    }
+  },
+  "G3": {
+    "category_name": "Blade Location",
+    "classes": {
+      "1": {
+        "morphocode": "G3.0",
+        "label": "No blades or too broken to code"
+      },
+      "2": {
+        "morphocode": "G3.1",
+        "label": "Upper"
+      },
+      "3": {
+        "morphocode": "G3.2",
+        "label": "Middle"
+      },
+      "4": {
+        "morphocode": "G3.3",
+        "label": "Lower"
+      },
+      "5": {
+        "morphocode": "G3.4",
+        "label": "Full-length"
+      }
+    }
+  },
+  "G4": {
+    "category_name": "Blade Length",
+    "classes": {
+      "1": {
+        "morphocode": "G4.0",
+        "label": "No blades or too broken to code"
+      },
+      "2": {
+        "morphocode": "G4.1",
+        "label": "(1/4)"
+      },
+      "3": {
+        "morphocode": "G4.2",
+        "label": "(1/3)"
+      },
+      "4": {
+        "morphocode": "G4.3",
+        "label": "(1/2)"
+      },
+      "5": {
+        "morphocode": "G4.4",
+        "label": "(3/4)"
+      },
+      "6": {
+        "morphocode": "G4.5",
+        "label": "Full-length"
+      }
+    }
+  },
+  "G5": {
+    "category_name": "Blade Shape",
+    "classes": {
+      "1": {
+        "morphocode": "G5.0",
+        "label": "No blades or too broken to code"
+      },
+      "2": {
+        "morphocode": "G5.1",
+        "label": "Straight"
+      },
+      "3": {
+        "morphocode": "G5.2",
+        "label": "Top-heavy"
+      },
+      "4": {
+        "morphocode": "G5.3",
+        "label": "Middle-heavy"
+      },
+      "5": {
+        "morphocode": "G5.4",
+        "label": "Bottom-heavy (flared)"
+      }
+    }
+  },
+  "G6": {
+    "category_name": "Blade Relative Location",
+    "classes": {
+      "1": {
+        "morphocode": "G6.0",
+        "label": "No blades or too broken to code"
+      },
+      "2": {
+        "morphocode": "G6.1",
+        "label": "Straight edge"
+      },
+      "3": {
+        "morphocode": "G6.2",
+        "label": "Outer-curve or long edge"
+      },
+      "4": {
+        "morphocode": "G6.3",
+        "label": "Inner-curve or short edge"
+      }
+    }
+  },
+  "G7": {
+    "category_name": "Blade Features",
+    "classes": {
+      "1": {
+        "morphocode": "G7.0",
+        "label": "No blades or too broken to code"
+      },
+      "2": {
+        "morphocode": "G7.1",
+        "label": "No blade features"
+      },
+      "3": {
+        "morphocode": "G7.2",
+        "label": "Bumps"
+      },
+      "4": {
+        "morphocode": "G7.3",
+        "label": "Serrations"
+      }
+    }
+  },
+  "G8": {
+    "category_name": "Blade Feature Location",
+    "classes": {
+      "1": {
+        "morphocode": "G8.0",
+        "label": "No blades/features or too broken to code"
+      },
+      "2": {
+        "morphocode": "G8.1",
+        "label": "Upper"
+      },
+      "3": {
+        "morphocode": "G8.2",
+        "label": "Middle"
+      },
+      "4": {
+        "morphocode": "G8.3",
+        "label": "Lower"
+      },
+      "5": {
+        "morphocode": "G8.4",
+        "label": "Full-length"
+      }
+    }
+  },
+  "H1": {
+    "category_name": "Barb Length",
+    "classes": {
+      "1": {
+        "morphocode": "H1.0",
+        "label": "Too broken to code"
+      },
+      "2": {
+        "morphocode": "H1.1",
+        "label": "No barb(s)"
+      },
+      "3": {
+        "morphocode": "H1.2",
+        "label": "(1/4)"
+      },
+      "4": {
+        "morphocode": "H1.3",
+        "label": "(1/3)"
+      },
+      "5": {
+        "morphocode": "H1.4",
+        "label": "(1/2)"
+      },
+      "6": {
+        "morphocode": "H1.5",
+        "label": "(3/4)"
+      }
+    }
+  },
+  "H2": {
+    "category_name": "Barb Vertical Location",
+    "classes": {
+      "1": {
+        "morphocode": "H2.0",
+        "label": "No barb(s)"
+      },
+      "2": {
+        "morphocode": "H2.1",
+        "label": "Top"
+      },
+      "3": {
+        "morphocode": "H2.2",
+        "label": "Middle"
+      },
+      "4": {
+        "morphocode": "H2.3",
+        "label": "Bottom"
+      }
+    }
+  },
+  "H3": {
+    "category_name": "Barb Placement",
+    "classes": {
+      "1": {
+        "morphocode": "H3.0",
+        "label": "No barb(s)"
+      },
+      "2": {
+        "morphocode": "H3.1",
+        "label": "Outer-curve"
+      },
+      "3": {
+        "morphocode": "H3.2",
+        "label": "Inner-curve"
+      },
+      "4": {
+        "morphocode": "H3.3",
+        "label": "Straight-edge"
+      }
+    }
+  },
+  "H4": {
+    "category_name": "Barb Shape",
+    "classes": {
+      "1": {
+        "morphocode": "H4.0",
+        "label": "No barb(s)"
+      },
+      "2": {
+        "morphocode": "H4.1",
+        "label": "Right triangle"
+      },
+      "3": {
+        "morphocode": "H4.2",
+        "label": "Obtuse"
+      },
+      "4": {
+        "morphocode": "H4.3",
+        "label": "Hooked"
+      }
+    }
+  },
+  "I1": {
+    "category_name": "Barb Length",
+    "classes": {
+      "1": {
+        "morphocode": "I1.0",
+        "label": "No barb(s)"
+      },
+      "2": {
+        "morphocode": "I1.2",
+        "label": "(1/4)"
+      },
+      "3": {
+        "morphocode": "I1.3",
+        "label": "(1/3)"
+      },
+      "4": {
+        "morphocode": "I1.4",
+        "label": "(1/2)"
+      },
+      "5": {
+        "morphocode": "I1.5",
+        "label": "(3/4)"
+      }
+    }
+  },
+  "I2": {
+    "category_name": "Barb Vertical Location",
+    "classes": {
+      "1": {
+        "morphocode": "I2.0",
+        "label": "No barb(s)"
+      },
+      "2": {
+        "morphocode": "I2.1",
+        "label": "Top"
+      },
+      "3": {
+        "morphocode": "I2.2",
+        "label": "Middle"
+      },
+      "4": {
+        "morphocode": "I2.3",
+        "label": "Bottom"
+      }
+    }
+  },
+  "I3": {
+    "category_name": "Barb Placement",
+    "classes": {
+      "1": {
+        "morphocode": "I3.0",
+        "label": "No barb(s)"
+      },
+      "2": {
+        "morphocode": "I3.1",
+        "label": "Outer-curve"
+      },
+      "3": {
+        "morphocode": "I3.2",
+        "label": "Inner-curve"
+      },
+      "4": {
+        "morphocode": "I3.3",
+        "label": "Straight-edge"
+      }
+    }
+  },
+  "I4": {
+    "category_name": "Barb Shape",
+    "classes": {
+      "1": {
+        "morphocode": "I4.0",
+        "label": "No barb(s)"
+      },
+      "2": {
+        "morphocode": "I4.1",
+        "label": "Right triangle"
+      },
+      "3": {
+        "morphocode": "I4.2",
+        "label": "Obtuse"
+      },
+      "4": {
+        "morphocode": "I4.3",
+        "label": "Hooked"
+      }
+    }
+  },
+  "J1": {
+    "category_name": "Pulp Cavity Length",
+    "classes": {
+      "1": {
+        "morphocode": "J1.0",
+        "label": "Cannot discern pulp cavity"
+      },
+      "2": {
+        "morphocode": "J1.1",
+        "label": "Rootless"
+      },
+      "3": {
+        "morphocode": "J1.2",
+        "label": "(1/4)"
+      },
+      "4": {
+        "morphocode": "J1.3",
+        "label": "(1/3)"
+      },
+      "5": {
+        "morphocode": "J1.4",
+        "label": "(1/2)"
+      },
+      "6": {
+        "morphocode": "J1.5",
+        "label": "(3/4)"
+      },
+      "7": {
+        "morphocode": "J1.6",
+        "label": "Full-length"
+      }
+    }
+  },
+  "J2": {
+    "category_name": "Pulp Cavity Width",
+    "classes": {
+      "1": {
+        "morphocode": "J2.0",
+        "label": "Rootless or too broken to code"
+      },
+      "2": {
+        "morphocode": "J2.1",
+        "label": "Thin"
+      },
+      "3": {
+        "morphocode": "J2.2",
+        "label": "Medium"
+      },
+      "4": {
+        "morphocode": "J2.3",
+        "label": "Wide"
+      },
+      "5": {
+        "morphocode": "J2.4",
+        "label": "Total"
+      }
+    }
+  },
+  "J3": {
+    "category_name": "Overall Pulp Cavity Shape",
+    "classes": {
+      "1": {
+        "morphocode": "J3.0",
+        "label": "Rootless or too broken to code"
+      },
+      "2": {
+        "morphocode": "J3.1",
+        "label": "Straight"
+      },
+      "3": {
+        "morphocode": "J3.2",
+        "label": "Concave"
+      },
+      "4": {
+        "morphocode": "J3.3",
+        "label": "Convex"
+      },
+      "5": {
+        "morphocode": "J3.4",
+        "label": "Dome"
+      },
+      "6": {
+        "morphocode": "J3.5",
+        "label": "Funnel"
+      },
+      "7": {
+        "morphocode": "J3.6",
+        "label": "Vase-shape"
+      },
+      "8": {
+        "morphocode": "J3.7",
+        "label": "Flat-top"
+      },
+      "9": {
+        "morphocode": "J3.8",
+        "label": "Asymmetrical"
+      }
+    }
+  },
+  "J4": {
+    "category_name": "Pulp Cavity Additional Modifiers",
+    "classes": {
+      "1": {
+        "morphocode": "J4.0",
+        "label": "Rootless/no modifiers or too broken to code"
+      },
+      "2": {
+        "morphocode": "J4.1",
+        "label": "Rough"
+      },
+      "3": {
+        "morphocode": "J4.2",
+        "label": "Branching"
+      },
+      "4": {
+        "morphocode": "J4.3",
+        "label": "Extended-tip"
+      },
+      "5": {
+        "morphocode": "J4.4",
+        "label": "Radiating"
+      }
+    }
+  },
+  "K1": {
+    "category_name": "Base Shape",
+    "classes": {
+      "1": {
+        "morphocode": "K1.0",
+        "label": "Base not preserved"
+      },
+      "2": {
+        "morphocode": "K1.1",
+        "label": "Flat"
+      },
+      "3": {
+        "morphocode": "K1.2",
+        "label": "Flared"
+      },
+      "4": {
+        "morphocode": "K1.3",
+        "label": "Tucked"
+      },
+      "5": {
+        "morphocode": "K1.4",
+        "label": "Inward"
+      },
+      "6": {
+        "morphocode": "K1.5",
+        "label": "Pointed"
+      },
+      "7": {
+        "morphocode": "K1.6",
+        "label": "Asymmetrical"
+      },
+      "8": {
+        "morphocode": "K1.7",
+        "label": "Hollow"
+      }
+    }
+  },
+  "L1": {
+    "category_name": "Bottom part relative size (if two-part)",
+    "classes": {
+      "1": {
+        "morphocode": "L1.0",
+        "label": "One-part tooth or too broken to code"
+      },
+      "2": {
+        "morphocode": "L1.1",
+        "label": "(1/4)"
+      },
+      "3": {
+        "morphocode": "L1.2",
+        "label": "(1/3)"
+      },
+      "4": {
+        "morphocode": "L1.3",
+        "label": "(1/2)"
+      },
+      "5": {
+        "morphocode": "L1.4",
+        "label": "(2/3)"
+      },
+      "6": {
+        "morphocode": "L1.5",
+        "label": "(3/4)"
+      }
+    }
+  },
+  "L2": {
+    "category_name": "Bottom part modifiers",
+    "classes": {
+      "1": {
+        "morphocode": "L2.0",
+        "label": "One-part tooth or too broken to code"
+      },
+      "2": {
+        "morphocode": "L2.1",
+        "label": "Straight"
+      },
+      "3": {
+        "morphocode": "L2.2",
+        "label": "Flared"
+      }
+    }
+  },
+  "M1": {
+    "category_name": "Tip Shape",
+    "classes": {
+      "1": {
+        "morphocode": "M1.0",
+        "label": "Tip not preserved/too broken to code"
+      },
+      "2": {
+        "morphocode": "M1.1",
+        "label": "Pointed"
+      },
+      "3": {
+        "morphocode": "M1.2",
+        "label": "Rounded/Dome"
+      },
+      "4": {
+        "morphocode": "M1.3",
+        "label": "Flat"
+      },
+      "5": {
+        "morphocode": "M1.4",
+        "label": "Bulbous"
+      },
+      "6": {
+        "morphocode": "M1.5",
+        "label": "Flowery"
+      },
+      "7": {
+        "morphocode": "M1.6",
+        "label": "Rake"
+      },
+      "8": {
+        "morphocode": "M1.7",
+        "label": "Extended tip"
+      },
+      "9": {
+        "morphocode": "M1.8",
+        "label": "Protruding"
+      }
+    }
+  },
+  "M2": {
+    "category_name": "Tip Material",
+    "classes": {
+      "1": {
+        "morphocode": "M2.0",
+        "label": "Tip not preserved/too broken to code"
+      },
+      "2": {
+        "morphocode": "M2.1",
+        "label": "Tip material same as rest of tooth"
+      },
+      "3": {
+        "morphocode": "M2.2",
+        "label": "Cap tip"
+      },
+      "4": {
+        "morphocode": "M2.3",
+        "label": "Rim tip"
+      },
+      "5": {
+        "morphocode": "M2.4",
+        "label": "Extended rim tip"
+      }
+    }
+  }
+}
