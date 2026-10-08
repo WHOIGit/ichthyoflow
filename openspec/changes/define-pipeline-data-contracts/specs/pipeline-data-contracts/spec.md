@@ -30,6 +30,18 @@ The chip object key SHALL be
 - **WHEN** the same FFID and canonical bounding-box coordinates are supplied
 - **THEN** the system SHALL derive the same `roi_coords` and chip object key
 
+### Requirement: Canonical object products are stored beside revisions
+The system SHALL store canonical object products beneath
+`rois/{site}/{szid}/{objid}/`. The `{objid}` directory SHALL be a direct child
+of `rois/{site}/{szid}/`, alongside `revisions/`; the system SHALL NOT insert
+a `database/` path segment.
+
+#### Scenario: Canonical object and revision paths share a slide-zone root
+- **WHEN** the system writes a canonical product for an object
+- **THEN** its key SHALL begin with `rois/{site}/{szid}/{objid}/`
+- **AND** an ROI revision for the same slide zone SHALL begin with
+  `rois/{site}/{szid}/revisions/`
+
 ### Requirement: Mask products are content-addressed
 The system SHALL derive `mask_hash` from the PNG mask bytes using a SHA-256
 digest truncated to eight hexadecimal characters. Mask products SHALL be
@@ -63,4 +75,3 @@ morphotype record SHALL identify the associated `objid` in the catalogue.
 - **WHEN** a human assigns two object identities to one ROI
 - **THEN** the system SHALL retain both associations and SHALL link each mask
   product to exactly one of those object identities
-

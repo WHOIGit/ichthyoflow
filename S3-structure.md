@@ -18,7 +18,7 @@ fullframes/{site}/{szid}/
 
 rois/{site}/{szid}/
 
-    database/{objid}/      <-- we typically dont want duplicate objects from different imagery
+    {objid}/               <-- canonical object products; avoid duplicates from different imagery
         {roiid}.chip.png
         {roiid}.mask.png
         {roiid}.masked.png

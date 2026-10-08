@@ -48,9 +48,12 @@ preferred correction when feasible.
 ### S3 products use geometry and content addresses
 
 Fullframes are stored beneath `fullframes/{site}/{szid}/` and include their
-FFID in every filename, allowing image versions to coexist. ROI chips are
-stored under `revisions/{roiid}/{roi_coords}/`, where `roi_coords` is a
-16-character lossless hexadecimal encoding of `x1`, `y1`, `x2`, and `y2`.
+FFID in every filename, allowing image versions to coexist. Canonical object
+products are stored directly beneath `rois/{site}/{szid}/{objid}/`, alongside
+the `revisions/` directory, so the path does not embed an additional
+`database/` segment. ROI chips are stored under
+`revisions/{roiid}/{roi_coords}/`, where `roi_coords` is a 16-character
+lossless hexadecimal encoding of `x1`, `y1`, `x2`, and `y2`.
 
 The alternative of including a chronological mark in S3 paths was rejected:
 marks describe catalogue history, while coordinate keys describe the chip
