@@ -2,7 +2,7 @@
 
 ## 1. Shared data and storage contracts
 
-- [x] 1.1 Create the `schemas/` package and shared catalogue models for `szid`, `ffid`, `roiid`, `objid`, S3 references, provenance, ROI actions, and marked append-only records; verify validation accepts canonical IDs and rejects malformed IDs.
+- [x] 1.1 Create the `schemas/` package and shared catalogue models for `ssid`, `ffid`, `roiid`, `objid`, S3 references, provenance, ROI actions, and marked append-only records; verify validation accepts canonical IDs and rejects malformed IDs.
 - [ ] 1.2 Implement the canonical `roi_coords` encoder/decoder using fixed-width hexadecimal `x1`, `y1`, `x2`, `y2` coordinates; verify round trips at image bounds and produces the agreed 16-character value.
 - [ ] 1.3 Implement fullframe, ROI-chip, hash-addressed mask, canonical-object, and special-object S3-key builders; verify generated keys match the agreed storage structure.
 - [ ] 1.4 Implement ROI-to-object association records, including the exceptional multi-object ROI case; verify a normal association and two independently linked objects can be persisted without overwriting history.

@@ -25,7 +25,7 @@ automated run completes.
 **Non-Goals:**
 
 - Implement the pipeline, provision S3, or migrate historical data.
-- Model physical slide identity beyond the existing sample and slide-zone
+- Model physical slide identity beyond the existing sample and slide section
   context.
 - Define a stable wide table for mask-derived features before their feature
   vocabulary is settled.
@@ -35,7 +35,7 @@ automated run completes.
 
 ### Identity separates observation from physical object
 
-`szid` identifies the sample-slide-zone context; `ffid` identifies one image
+`ssid` identifies one slide section of a sample; `ffid` identifies one image
 version; `roiid` identifies a crop in that image; and `objid` identifies the
 physical fossil across FFID versions. The usual association is one ROI to one
 object. The catalogue permits the rare exceptional association of multiple
@@ -47,9 +47,9 @@ preferred correction when feasible.
 
 ### S3 products use geometry and content addresses
 
-Fullframes are stored beneath `fullframes/{site}/{szid}/` and include their
+Fullframes are stored beneath `fullframes/{site}/{ssid}/` and include their
 FFID in every filename, allowing image versions to coexist. Canonical object
-products are stored directly beneath `rois/{site}/{szid}/{objid}/`, alongside
+products are stored directly beneath `rois/{site}/{ssid}/{objid}/`, alongside
 the `revisions/` directory, so the path does not embed an additional
 `database/` segment. ROI chips are stored under
 `revisions/{roiid}/{roi_coords}/`, where `roi_coords` is a 16-character

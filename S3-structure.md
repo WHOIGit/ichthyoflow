@@ -1,12 +1,12 @@
-szid = site + sample + N1of2 (slide-zone id, the location of certain imagery)
-ffid = slide-zone-id + zoom + version  (version ffid metadata ties to instrument, timestamp, pixel-size)
+ssid = site + sample + N1of2 (slide-section-id, the section of a slide filled by one sample; NkofX is ordinal per sample, overflowing hole to hole)
+ffid = slide-section-id + zoom + version  (version ffid metadata ties to instrument, timestamp, pixel-size)
 
 roiid = ffid + roi-number   (identifier for small region withing of ffid image)
-objid = szid + roi-number (physical fossil identifier) if on rare occasion there's two inseperable objects in one roi, disambiguated from roiid with mask_hash as needed.
+objid = ssid + roi-number (physical fossil identifier) if on rare occasion there's two inseperable objects in one roi, disambiguated from roiid with mask_hash as needed.
 
 
-fullframes/{site}/{szid}/
-    {ffid}.png                <-- if multiple versions, they coexist at top-level under slide-zone id
+fullframes/{site}/{ssid}/
+    {ffid}.png                <-- if multiple versions, they coexist at top-level under slide-section-id
     {ffid}.heightmap.npy
     {ffid}.labelstudio.webp
     {ffid}.zarr/
@@ -16,7 +16,7 @@ fullframes/{site}/{szid}/
       heightmap.npy
 
 
-rois/{site}/{szid}/
+rois/{site}/{ssid}/
 
     {objid}/               <-- canonical object products; avoid duplicates from different imagery
         {roiid}.chip.png
@@ -42,4 +42,4 @@ NOTE 1:
 
 NOTE 2:
 A physical slide may have multiple samples and imagery. We don't track that here.
-But for a given sample, we do track different slide zones, eg N1of2, N2of2 for when the sample uses two holes of a slide). If the slide has another sample, the slide zone may be N1of1, but no conflict because sample id is different. We don't actuall track the physical slides here though.
+But for a given sample, we do track different slide sections, eg N1of2, N2of2 for when the sample uses two holes of a slide). If the slide has another sample, the slide section may be N1of1, but no conflict because sample id is different. We don't actuall track the physical slides here though.

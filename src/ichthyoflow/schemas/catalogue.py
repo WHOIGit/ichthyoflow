@@ -67,19 +67,19 @@ class CatalogueIdentity(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     site: Identifier
-    szid: Identifier
+    ssid: Identifier
     ffid: Identifier
     roiid: Identifier
     objid: Identifier
 
     @model_validator(mode="after")
     def validate_lineage(self) -> "CatalogueIdentity":
-        if not self.ffid.startswith(self.szid):
-            raise ValueError("ffid must begin with szid")
+        if not self.ffid.startswith(self.ssid):
+            raise ValueError("ffid must begin with ssid")
         if not self.roiid.startswith(self.ffid):
             raise ValueError("roiid must begin with ffid")
-        if not self.objid.startswith(self.szid):
-            raise ValueError("objid must begin with szid")
+        if not self.objid.startswith(self.ssid):
+            raise ValueError("objid must begin with ssid")
         return self
 
 

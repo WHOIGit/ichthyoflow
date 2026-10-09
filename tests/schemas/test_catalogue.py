@@ -16,7 +16,7 @@ from ichthyoflow.schemas.catalogue import (
 def identity() -> CatalogueIdentity:
     return CatalogueIdentity(
         site="whoi",
-        szid="whoi_sample_N1of2",
+        ssid="whoi_sample_N1of2",
         ffid="whoi_sample_N1of2_Z200_v1",
         roiid="whoi_sample_N1of2_Z200_v1_0042",
         objid="whoi_sample_N1of2_0042",
@@ -53,7 +53,7 @@ def test_canonical_catalogue_record_validates() -> None:
 @pytest.mark.parametrize(
     ("field", "value"),
     [
-        ("szid", "whoi/sample_N1of2"),
+        ("ssid", "whoi/sample_N1of2"),
         ("ffid", "other_sample_N1of2_Z200_v1"),
         ("roiid", "whoi_sample_N1of2_Z200_v1 bad"),
         ("objid", "other_sample_N1of2_0042"),

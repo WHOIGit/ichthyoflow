@@ -8,14 +8,14 @@ by the image-ingestion, masking, and morphotype pipeline processes.
 ## ADDED Requirements
 
 ### Requirement: Pipeline identifiers preserve image and object lineage
-The system SHALL represent a slide-zone identifier (`szid`), fullframe
+The system SHALL represent a slide-section identifier (`ssid`), fullframe
 identifier (`ffid`), ROI identifier (`roiid`), and physical object identifier
-(`objid`). An `ffid` SHALL identify an image version of one slide zone, an
+(`objid`). An `ffid` SHALL identify an image version of one slide section, an
 `roiid` SHALL identify an ROI within one FFID, and an `objid` SHALL identify
-the physical fossil across FFID versions in the same slide zone.
+the physical fossil across FFID versions in the same slide section.
 
-#### Scenario: Reimaged slide zone retains object identity
-- **WHEN** two FFIDs depict the same slide zone at different imaging versions
+#### Scenario: Reimaged slide section retains object identity
+- **WHEN** two FFIDs depict the same slide section at different imaging versions
 - **THEN** their ROI records MAY have different `roiid` values and SHALL be
   able to reference the same `objid`
 
@@ -24,7 +24,7 @@ The system SHALL encode an ROI crop as `roi_coords`, a concatenation of four
 zero-padded hexadecimal coordinate values in `x1`, `y1`, `x2`, `y2` order.
 Coordinates SHALL use top-left-inclusive and bottom-right-exclusive pixels.
 The chip object key SHALL be
-`rois/{site}/{szid}/revisions/{roiid}/{roi_coords}/{roiid}.{roi_coords}.chip.png`.
+`rois/{site}/{ssid}/revisions/{roiid}/{roi_coords}/{roiid}.{roi_coords}.chip.png`.
 
 #### Scenario: Equivalent crop resolves to one object key
 - **WHEN** the same FFID and canonical bounding-box coordinates are supplied
@@ -32,15 +32,15 @@ The chip object key SHALL be
 
 ### Requirement: Canonical object products are stored beside revisions
 The system SHALL store canonical object products beneath
-`rois/{site}/{szid}/{objid}/`. The `{objid}` directory SHALL be a direct child
-of `rois/{site}/{szid}/`, alongside `revisions/`; the system SHALL NOT insert
+`rois/{site}/{ssid}/{objid}/`. The `{objid}` directory SHALL be a direct child
+of `rois/{site}/{ssid}/`, alongside `revisions/`; the system SHALL NOT insert
 a `database/` path segment.
 
-#### Scenario: Canonical object and revision paths share a slide-zone root
+#### Scenario: Canonical object and revision paths share a slide-section root
 - **WHEN** the system writes a canonical product for an object
-- **THEN** its key SHALL begin with `rois/{site}/{szid}/{objid}/`
-- **AND** an ROI revision for the same slide zone SHALL begin with
-  `rois/{site}/{szid}/revisions/`
+- **THEN** its key SHALL begin with `rois/{site}/{ssid}/{objid}/`
+- **AND** an ROI revision for the same slide section SHALL begin with
+  `rois/{site}/{ssid}/revisions/`
 
 ### Requirement: Mask products are content-addressed
 The system SHALL derive `mask_hash` from the PNG mask bytes using a SHA-256

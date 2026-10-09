@@ -10,7 +10,7 @@ and review workflows.
 
 ## What Changes
 
-- Define stable slide-zone, fullframe, ROI, object, coordinate, and
+- Define stable slide section, fullframe, ROI, object, coordinate, and
   content-hash identifiers.
 - Establish immutable S3 paths for fullframes, ROI chips, and mask products.
 - Add Pydantic contracts for ingestion, masks/features, morphotype inference,

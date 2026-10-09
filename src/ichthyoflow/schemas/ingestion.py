@@ -48,7 +48,7 @@ class FullframeIngestRequest(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     site: Identifier
-    szid: Identifier
+    ssid: Identifier
     ffid: Identifier
     source_tiff: S3ObjectRef
     source_heightmap_csv: S3ObjectRef
@@ -58,8 +58,8 @@ class FullframeIngestRequest(BaseModel):
 
     @model_validator(mode="after")
     def validate_ffid_lineage(self) -> "FullframeIngestRequest":
-        if not self.ffid.startswith(self.szid):
-            raise ValueError("ffid must begin with szid")
+        if not self.ffid.startswith(self.ssid):
+            raise ValueError("ffid must begin with ssid")
         return self
 
 
