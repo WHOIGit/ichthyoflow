@@ -19,6 +19,8 @@ automated run completes.
   content.
 - Use Improv image/provenance records plus purpose-built index tables for
   columnar queries.
+- Define clear ownership boundaries between SQL/OLTP reference data, columnar
+  scientific history, and S3 binary assets.
 - Make Prefect task boundaries durable, idempotent, and compatible with
   asynchronous Label Studio review.
 
@@ -30,6 +32,7 @@ automated run completes.
 - Define a stable wide table for mask-derived features before their feature
   vocabulary is settled.
 - Add a vector-search service for morphology embeddings.
+- Mirror Label Studio's internal task lifecycle in Ichthyoflow.
 
 ## Decisions
 
@@ -78,6 +81,36 @@ queried ROI state, object associations, mask state, canonical-object
 selection, and morphology head winners. Feature dictionaries remain in
 provenance until their vocabulary stabilizes.
 
+### SQL/OLTP owns reference and operational state
+
+The SQL/OLTP store is authoritative for the small, relational hierarchy
+`site → sample → ssid → fullframe (ffid)`, as well as instruments, imaging
+configurations, datasets, ingest tasks, users, and review dispatch/import
+records. A fullframe registration uniquely binds an `ffid` to its `ssid` and
+acquisition context before scientific products are written.
+
+Columnar image and provenance records repeat query-critical identifiers such
+as `site`, `ssid`, and `ffid`; this denormalization avoids SQL joins in
+scientific queries. SQL does not own or overwrite ROI, object, mask, or
+morphotype scientific state. The deployment may use an Improv-supported SQL
+backend appropriate to its operating environment.
+
+### Label Studio integration uses a bounded operational ledger
+
+SQL records each review dispatch and each imported Label Studio export, with
+the target revision, external project/task IDs, import checksum, and resulting
+provenance event. It does not mirror Label Studio's arbitrary internal task
+state. The imported annotation itself is a new columnar scientific revision,
+so repeated exports remain auditable and imports can be made idempotent.
+
+### Cross-store writes are reconciled, not distributed transactions
+
+An ingest or review import first creates an SQL operational task, then writes
+S3 assets and append-only columnar records. It is marked complete in SQL only
+after the scientific write succeeds. Retries use durable identifiers and
+checksums; incomplete tasks are reconciled rather than relying on a
+transaction across SQL, columnar storage, and S3.
+
 ### Prefect runs automation; revisions describe science
 
 Prefect flow and task run identifiers are execution provenance only. They do
@@ -113,11 +146,15 @@ from inference.
   validated outputs.
 - [Taxonomy references evolve] → Version generated taxonomy modules and store
   taxonomy version on every morphology revision.
+- [A cross-store write partially fails] → Retain an SQL task record with stable
+  identifiers and reconcile it against S3 and columnar provenance.
+- [Label Studio lifecycle drifts from local state] → Store dispatches and
+  imports only; do not mirror external task status.
 
 ## Migration Plan
 
-1. Add schemas, taxonomy definitions, and storage-key helpers without moving
-   historical products.
+1. Add SQL reference/operational registrations, schemas, taxonomy definitions,
+   and storage-key helpers without moving historical products.
 2. Implement catalogue writers and readers that support append-only records.
 3. Implement Prefect flows with inference-only paths, then enable Label Studio
    imports.

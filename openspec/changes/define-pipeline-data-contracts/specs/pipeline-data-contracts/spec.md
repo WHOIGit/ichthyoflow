@@ -19,6 +19,31 @@ the physical fossil across FFID versions in the same slide section.
 - **THEN** their ROI records MAY have different `roiid` values and SHALL be
   able to reference the same `objid`
 
+### Requirement: SQL registers reference and acquisition metadata
+The system SHALL use SQL/OLTP records as the authority for sites, samples,
+slide sections, instruments, imaging configurations, and fullframe
+registrations. A fullframe registration SHALL bind one `ffid` to one `ssid`
+and its acquisition context. Columnar records SHALL retain their registered
+identifiers for query filtering.
+
+#### Scenario: Fullframe registration establishes lineage
+- **WHEN** a fullframe is accepted for ingestion
+- **THEN** the system SHALL register its `ffid` with its parent `ssid` before
+  writing scientific products
+- **AND** the registered identifiers SHALL be present on its columnar image
+  and provenance records
+
+### Requirement: Scientific lineage is append-only in the columnar store
+The system SHALL retain ROI, object-association, mask, and morphotype states
+as append-only columnar provenance and index records. SQL/OLTP records SHALL
+NOT overwrite or become the authority for those scientific states or their
+lineage.
+
+#### Scenario: ROI split retains its predecessor and successors
+- **WHEN** human review splits one ROI into two new ROIs
+- **THEN** the columnar store SHALL retain the original ROI state, the two new
+  ROI states, and lineage records linking the split
+
 ### Requirement: ROI chip storage is coordinate-addressed
 The system SHALL encode an ROI crop as `roi_coords`, a concatenation of four
 zero-padded hexadecimal coordinate values in `x1`, `y1`, `x2`, `y2` order.

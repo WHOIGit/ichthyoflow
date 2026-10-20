@@ -40,6 +40,29 @@ mask states with their parent revision references where applicable.
 - **THEN** the import workflow SHALL append a human ROI state, create the
   coordinate-addressed chip, and record the inference revision as its parent
 
+### Requirement: Review dispatches and imports are operational ledger records
+The system SHALL record each Label Studio review dispatch and imported export
+in SQL/OLTP state. A dispatch SHALL identify its target scientific revision
+and external project/task IDs. An import SHALL retain its export reference and
+checksum. The system SHALL NOT mirror Label Studio's internal task lifecycle.
+
+#### Scenario: Repeated Label Studio export is imported safely
+- **WHEN** an export whose checksum was already imported is submitted again
+- **THEN** the system SHALL identify the prior import and SHALL NOT append a
+  duplicate scientific revision
+
+### Requirement: Cross-store workflow writes are reconcilable
+The system SHALL create an operational ingest or review-import record before
+writing S3 assets and columnar scientific records. It SHALL mark that record
+complete only after the scientific write succeeds, and SHALL retain incomplete
+records for idempotent retry or reconciliation.
+
+#### Scenario: Pipeline retry follows a partial write
+- **WHEN** a flow fails after creating an operational record but before its
+  columnar scientific record is persisted
+- **THEN** a retry SHALL reuse the durable identifiers and reconcile the
+  incomplete record without duplicating scientific history
+
 ### Requirement: Mask workflows persist inference before review
 The mask workflow SHALL persist mask products and a mask revision before
 creating an optional human mask-review task. A human mask import SHALL append
@@ -60,4 +83,3 @@ inference revision, and optionally create a later human-review task.
 - **WHEN** a reviewer submits labels seeded from a morphotype inference
 - **THEN** the imported human revision SHALL reference that inference as its
   parent and SHALL omit confidence values for human-supplied labels
-

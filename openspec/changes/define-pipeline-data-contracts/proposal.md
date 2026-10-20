@@ -4,9 +4,10 @@
 
 The pipeline diagrams describe three connected image-processing processes, but
 they do not yet have durable contracts for identifiers, object storage,
-catalogue history, human review, or orchestration. Defining those contracts
-now prevents incompatible implementations of ingestion, masking, morphology,
-and review workflows.
+catalogue history, human review, orchestration, or ownership across Improv's
+SQL/OLTP and columnar stores. Defining those contracts now prevents
+incompatible implementations of ingestion, masking, morphology, and review
+workflows.
 
 ## What Changes
 
@@ -20,6 +21,10 @@ and review workflows.
   multi-object ROI cases.
 - Integrate the catalogue with Improv-style image, provenance, and indexed
   columnar records.
+- Define SQL/OLTP ownership for sites, samples, slide sections, fullframe
+  registration, instrument context, and operational ingest/review ledgers.
+- Keep scientific revisions and lineage append-only in Improv's columnar
+  provenance records, including human correction and split events.
 - Define Prefect flow and task input/output contracts, including asynchronous
   Label Studio task creation and export-import workflows.
 - Define versioned tooth and denticle multi-head taxonomy contracts, including
@@ -48,4 +53,5 @@ None.
   classification.
 - S3-compatible storage producers and readers.
 - Improv columnar-store integration and index-table plugins.
+- Improv SQL/OLTP metadata and workflow-state integration.
 - Prefect and Label Studio integrations.
