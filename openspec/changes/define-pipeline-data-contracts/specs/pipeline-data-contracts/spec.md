@@ -19,12 +19,132 @@ the physical fossil across FFID versions in the same slide section.
 - **THEN** their ROI records MAY have different `roiid` values and SHALL be
   able to reference the same `objid`
 
+### Requirement: Site identifiers name the drilling site without its hole
+For drilling-program samples, the system SHALL form `site` as
+`{site_type}-{site_number}`, where `site_type` is one of `IODP`, `ODP`, or
+`DSDP`, and `site_number` is the program's site number (including the `U`
+prefix for IODP sites). The `site` SHALL NOT contain the lab internal
+identifier or the core hole letter. Non-drilling sites SHALL use a registered
+hyphenated site name; the registered names are `TN449-3GC` and
+`Methods-2026`.
+
+#### Scenario: Legacy site folder name is normalized
+- **WHEN** a legacy sample is recorded as site `33_U1553B`
+- **THEN** its `site` SHALL be `IODP-U1553`
+- **AND** `033` SHALL be recorded as its `internal_id` and `B` as its
+  `core_hole`
+
+#### Scenario: Non-drilling sites use registered names
+- **WHEN** legacy sites `TN449_3GC` and `Methods_1` are registered
+- **THEN** their `site` values SHALL be `TN449-3GC` and `Methods-2026`
+
+### Requirement: Slide-section identifiers follow a fixed grammar
+For drilling-program samples the system SHALL form
+`ssid = {internal_id}__{site}__{sample}__{Nof}`, where `Nof` is the slide
+section ordinal (`N{k}of{n}`) and
+`sample = {core_hole}_{core_type}_{core_section_half}_{core_topbottom_depth}`.
+When a sample has no core hole, `sample` SHALL omit the `core_hole` segment
+and its separator. For non-drilling sites, `ssid` SHALL omit the
+`internal_id` segment and `sample` SHALL be the site's registered sample
+label.
+
+#### Scenario: Drilling-program identifiers are assembled from sample parts
+- **WHEN** internal ID `105`, site `ODP-886`, hole `C`, core `7H`, section
+  `5W`, depth `65-68cm`, section `N2of3`, and 200x imaging are registered
+- **THEN** the `ssid` SHALL be `105__ODP-886__C_7H_5W_65-68cm__N2of3`
+- **AND** the `ffid` SHALL be `105__ODP-886__C_7H_5W_65-68cm__N2of3_Z200`
+
+#### Scenario: Sample without a core hole omits the hole segment
+- **WHEN** internal ID `090`, site `DSDP-596`, no hole, core `3H`, section
+  `4W`, depth `45-48cm`, section `N1of1`, and 200x imaging are registered
+- **THEN** the `ffid` SHALL be `090__DSDP-596__3H_4W_45-48cm__N1of1_Z200`
+
+#### Scenario: Non-drilling identifiers omit the internal ID
+- **WHEN** sample `104-106cm`, section `N1of1` at site `TN449-3GC` is imaged
+  at 200x
+- **THEN** the `ssid` SHALL be `TN449-3GC__104-106cm__N1of1`
+- **AND** the `ffid` SHALL be `TN449-3GC__104-106cm__N1of1_Z200`
+
+### Requirement: Internal identifiers are formatted per-site serials
+The system SHALL format `internal_id` as the serial number zero-padded to
+three digits, either prefixed by the letter `L` or `M`, or followed by an
+optional suffix `-1` or `-2`. A lettered `internal_id` SHALL NOT carry a dash
+suffix. An `internal_id` SHALL be unique within its site and MAY repeat
+across sites.
+
+#### Scenario: Internal identifier variants are normalized
+- **WHEN** legacy internal identifiers `2`, `L1`, and `16-2` are registered
+- **THEN** their `internal_id` values SHALL be `002`, `L001`, and `016-2`
+
+#### Scenario: Malformed internal identifiers are rejected
+- **WHEN** an internal identifier `A1`, `L1-2`, or `16-3` is registered
+- **THEN** registration SHALL fail
+
+#### Scenario: Internal identifiers repeat across sites
+- **WHEN** internal ID `002` is registered at both `DSDP-386` and `IODP-U1337`
+- **THEN** both registrations SHALL be accepted
+
+### Requirement: Image, ROI, and object identifiers extend the slide section
+The system SHALL form `ffid = {ssid}_{zoom}`, where `zoom` is `Z` followed by
+the integer magnification, with no lowercase `z` and no trailing `x`. The
+system SHALL form `roiid = {ffid}__roi{n:05}` and `objid = {ssid}__obj{n:05}`.
+
+#### Scenario: ROI and object identifiers share an ordinal
+- **WHEN** ROI number 1 is detected in `TN449-3GC__104-106cm__N1of1_Z200`
+- **THEN** its `roiid` SHALL be `TN449-3GC__104-106cm__N1of1_Z200__roi00001`
+- **AND** its initial `objid` SHALL be `TN449-3GC__104-106cm__N1of1__obj00001`
+
+#### Scenario: Legacy zoom spellings normalize to one form
+- **WHEN** a legacy FFID ends in `_z200x`, `_Z200x`, or `_Z200`
+- **THEN** the normalized `zoom` SHALL be `Z200`
+
+### Requirement: Legacy sample names decompose into sample parts
+When registering legacy imagery, the system SHALL derive the sample-part
+fields from the legacy site and sample names. A legacy site is either
+`{internal_id}_{site_number}{core_hole}` (IODP U1553) or
+`{site_type}-{site_number}{core_hole}`. A program-site legacy sample is
+`{slide_id}-{internal_id}-{core_type}-{core_section_half}-{core_topbottom_depth}`.
+Other legacy filename tokens SHALL be retained only in `ff_original_file`.
+
+#### Scenario: Legacy U1553 fullframe is decomposed
+- **WHEN** legacy fullframe `33_U1553B_12H_2W_97-101cm_N1of2_Z200x.png` is
+  registered
+- **THEN** its fields SHALL be `site_type` `IODP`, `site_number` `U1553`,
+  `internal_id` `033`, `core_hole` `B`, `core_type` `12H`,
+  `core_section_half` `2W`, `core_topbottom_depth` `97-101cm`, and an empty
+  `slide_id`
+
+#### Scenario: Legacy program-site fullframe is decomposed
+- **WHEN** legacy fullframe
+  `ODP-1209C-DP37-16-2-11H-3W-130-132cm_picked_N1of2_z200x_2d.png` is
+  registered
+- **THEN** its fields SHALL be `site_type` `ODP`, `site_number` `1209`,
+  `core_hole` `C`, `slide_id` `DP37`, `internal_id` `016-2`, `core_type`
+  `11H`, `core_section_half` `3W`, and `core_topbottom_depth` `130-132cm`
+- **AND** its `ffid` SHALL be `016-2__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200`
+- **AND** `picked` SHALL be retained only in `ff_original_file`
+
+#### Scenario: Legacy site without a hole and a lettered internal ID
+- **WHEN** legacy fullframe `DSDP-522-SA01-L1-14H-1W-55-57cm_N1of2_z200x_2d.png`
+  is registered
+- **THEN** `core_hole` SHALL be empty, `slide_id` SHALL be `SA01`, and
+  `internal_id` SHALL be `L001`
+- **AND** its `ffid` SHALL be `L001__DSDP-522__14H_1W_55-57cm__N1of2_Z200`
+
+#### Scenario: Legacy non-drilling fullframes are decomposed
+- **WHEN** legacy fullframes `TN449_3GC_4-6cm_N1of2_z200x.png` and
+  `Methods_1_DI_water_z150x.png` (section `N1of1`) are registered
+- **THEN** their `ffid` values SHALL be `TN449-3GC__4-6cm__N1of2_Z200` and
+  `Methods-2026__1_DI_water__N1of1_Z150`
+- **AND** the TN449 `core_topbottom_depth` SHALL be `4-6cm`
+
 ### Requirement: SQL registers reference and acquisition metadata
 The system SHALL use SQL/OLTP records as the authority for sites, samples,
 slide sections, instruments, imaging configurations, and fullframe
-registrations. A fullframe registration SHALL bind one `ffid` to one `ssid`
-and its acquisition context. Columnar records SHALL retain their registered
-identifiers for query filtering.
+registrations. A fullframe registration SHALL
+bind one `ffid` to one `ssid` and its acquisition context, including `zoom`.
+Columnar records SHALL retain their registered identifiers for query
+filtering.
 
 #### Scenario: Fullframe registration establishes lineage
 - **WHEN** a fullframe is accepted for ingestion
@@ -32,6 +152,16 @@ identifiers for query filtering.
   writing scientific products
 - **AND** the registered identifiers SHALL be present on its columnar image
   and provenance records
+
+### Requirement: Sample registrations record each sample part
+A sample registration SHALL record `site_type`, `site_number`,
+`internal_id`, `core_hole`, `core_type`, `core_section_half`,
+`core_topbottom_depth`, and `slide_id` as separate fields.
+
+#### Scenario: Slide sections are filterable by sample part
+- **WHEN** a user queries slide sections from hole `C` of site `IODP-U1553`
+- **THEN** the system SHALL resolve them from the registered `site` and
+  `core_hole` fields without parsing `ssid` strings
 
 ### Requirement: Scientific lineage is append-only in the columnar store
 The system SHALL retain ROI, object-association, mask, and morphotype states
@@ -44,35 +174,126 @@ lineage.
 - **THEN** the columnar store SHALL retain the original ROI state, the two new
   ROI states, and lineage records linking the split
 
-### Requirement: ROI chip storage is coordinate-addressed
+### Requirement: Imagery storage is partitioned by product type
+The system SHALL store imagery beneath top-level product-type prefixes
+followed by `{site}/`: `fullframe_fullres/`, `fullframe_labelstudio/`,
+`fullframe_annotated/`, `fullframe_heightmaps/`, `roi_chips/`, `roi_masks/`, `roi_masked/`,
+`roi_heightmap_masked/`, `roi_heightmap_arrays/`, and `roi_staging/`. Product
+file names outside `roi_staging/` SHALL begin with their `ffid` or `roiid`.
+The `fullframe_zarr/` prefix is reserved and not defined by this change.
+
+#### Scenario: Products of one ROI are found by type
+- **WHEN** a reader needs the chip and masked image of one ROI
+- **THEN** it SHALL derive each key from the product-type prefix, `site`,
+  `ssid`, and `roiid` without listing any directory
+
+### Requirement: Fullframe keys are flat beneath the site
+The system SHALL store fullframe products directly beneath
+`{fullframe prefix}/{site}/` without an `ssid` directory. The full-resolution
+key SHALL be `fullframe_fullres/{site}/{ffid}.png`, the Label Studio
+rendition key SHALL be `fullframe_labelstudio/{site}/{ffid}.labelstudio.webp`,
+and the heightmap key SHALL be
+`fullframe_heightmaps/{site}/{ffid}.heightmap.npy`. Multiple image versions
+of one slide section SHALL coexist beneath the same site directory,
+distinguished by their `ffid`.
+
+#### Scenario: Two image versions of one slide section coexist
+- **WHEN** a slide section is imaged at `Z150` and `Z200`
+- **THEN** both full-resolution images SHALL be stored in
+  `fullframe_fullres/{site}/` under their distinct `ffid` file names
+
+### Requirement: Annotated fullframes are derived review renditions
+The system SHALL store annotated fullframes at
+`fullframe_annotated/{site}/{ffid}.annotated.jpg`, downscaled from the
+full-resolution image by a recorded factor. Each ROI SHALL be drawn as a
+bounding box coloured by class and labelled `{n:03}-{class_letter}`, where
+`class_letter` is `D` (denticle), `T` (tooth), `F` (fragment), or `O` (other). Annotated
+fullframes SHALL be regenerable from the catalogue and SHALL NOT be an
+authority for ROI state.
+
+#### Scenario: First ROI is labelled with number and class
+- **WHEN** ROI number 1 of an FFID is a denticle
+- **THEN** its annotated fullframe SHALL show its box in the denticle colour
+  with the label `001-D`
+
+#### Scenario: Each class has its own letter
+- **WHEN** ROIs 2, 3, and 4 of an FFID are a tooth, a fragment, and an other
+- **THEN** their labels SHALL be `002-T`, `003-F`, and `004-O`
+
+#### Scenario: Annotated fullframe is redrawn after ROI changes
+- **WHEN** an ROI of an FFID is corrected
+- **THEN** the system MAY replace that FFID's annotated fullframe
+- **AND** the catalogue SHALL remain the record of the ROI change
+
+### Requirement: Dataset exports are frozen copies
+The system SHALL materialize a dataset as copies of imagery products beneath
+`dataset_exports/{dataset_name}/`, together with a manifest listing each
+copied file's source key and SHA-256 checksum. Once an export is finalized,
+its files SHALL NOT be modified or deleted, and it SHALL NOT be
+group-writable.
+
+#### Scenario: Finalized export is protected from change
+- **WHEN** a dataset export is finalized
+- **THEN** its directory and files SHALL have group write permission removed
+- **AND** later changes to the source products SHALL NOT alter the export
+
+### Requirement: Canonical ROI products are flat beneath the slide section
+The system SHALL store canonical ROI products directly beneath
+`{roi prefix}/{site}/{ssid}/` as `{roiid}.{product}.{ext}`, with no `objid`
+or revision directory. Association of an ROI with its `objid`, and selection
+of the canonical ROI for an object, SHALL be catalogue records, not path
+segments.
+
+#### Scenario: Canonical products of one ROI use fixed suffixes
+- **WHEN** the system writes all canonical products for one ROI
+- **THEN** the keys SHALL be `roi_chips/{site}/{ssid}/{roiid}.chip.png`,
+  `roi_masks/{site}/{ssid}/{roiid}.mask.png`,
+  `roi_masked/{site}/{ssid}/{roiid}.masked.png`,
+  `roi_heightmap_masked/{site}/{ssid}/{roiid}.heightmap_masked.png`, and
+  `roi_heightmap_arrays/{site}/{ssid}/{roiid}.heightmap.npy`
+
+#### Scenario: Canonical chip key omits the object identifier
+- **WHEN** the system writes the canonical chip for
+  `TN449-3GC__104-106cm__N1of1_Z200__roi00001`
+- **THEN** its key SHALL be
+  `roi_chips/TN449-3GC/TN449-3GC__104-106cm__N1of1/TN449-3GC__104-106cm__N1of1_Z200__roi00001.chip.png`
+- **AND** its `objid` SHALL be resolved from the catalogue
+
+### Requirement: ROI staging storage is coordinate-addressed
 The system SHALL encode an ROI crop as `roi_coords`, a concatenation of four
-zero-padded hexadecimal coordinate values in `x1`, `y1`, `x2`, `y2` order.
-Coordinates SHALL use top-left-inclusive and bottom-right-exclusive pixels.
-The chip object key SHALL be
-`rois/{site}/{ssid}/revisions/{roiid}/{roi_coords}/{roiid}.{roi_coords}.chip.png`.
+zero-padded four-digit hexadecimal coordinate values in `x1`, `y1`, `x2`,
+`y2` order. Coordinates SHALL use top-left-inclusive and
+bottom-right-exclusive pixels. Working ROI states SHALL be stored beneath
+`roi_staging/{site}/{sample}__{Nof}_{zoom}/roi{n:05}/{roi_coords}/`, and the
+staging chip key SHALL be that directory followed by `chip.png`.
 
-#### Scenario: Equivalent crop resolves to one object key
+#### Scenario: Equivalent crop resolves to one staging key
 - **WHEN** the same FFID and canonical bounding-box coordinates are supplied
-- **THEN** the system SHALL derive the same `roi_coords` and chip object key
+- **THEN** the system SHALL derive the same `roi_coords` and staging chip key
 
-### Requirement: Canonical object products are stored beside revisions
-The system SHALL store canonical object products beneath
-`rois/{site}/{ssid}/{objid}/`. The `{objid}` directory SHALL be a direct child
-of `rois/{site}/{ssid}/`, alongside `revisions/`; the system SHALL NOT insert
-a `database/` path segment.
+#### Scenario: Staging key is derived from an ROI and its coordinates
+- **WHEN** ROI `TN449-3GC__104-106cm__N1of1_Z200__roi00001` has bounding box
+  `(9814, 960, 10197, 1288)`
+- **THEN** its staging chip key SHALL be
+  `roi_staging/TN449-3GC/104-106cm__N1of1_Z200/roi00001/265603c027d50508/chip.png`
 
-#### Scenario: Canonical object and revision paths share a slide-section root
-- **WHEN** the system writes a canonical product for an object
-- **THEN** its key SHALL begin with `rois/{site}/{ssid}/{objid}/`
-- **AND** an ROI revision for the same slide section SHALL begin with
-  `rois/{site}/{ssid}/revisions/`
+### Requirement: Staging directories are unique within a site
+The `{sample}__{Nof}_{zoom}` staging segment omits `internal_id`, so
+fullframe registration SHALL reject an `ffid` whose staging segment collides
+with that of another registered `ffid` of the same site.
+
+#### Scenario: Colliding staging segment is rejected
+- **WHEN** two FFIDs of one site differ only in `internal_id`
+- **THEN** registration of the second FFID SHALL fail
 
 ### Requirement: Mask products are content-addressed
 The system SHALL derive `mask_hash` from the PNG mask bytes using a SHA-256
-digest truncated to eight hexadecimal characters. Mask products SHALL be
-stored beneath
-`revisions/{roiid}/{roi_coords}/masks/{mask_hash}/` and the catalogue SHALL
-retain the full SHA-256 checksum for collision detection.
+digest truncated to eight hexadecimal characters. Staged mask products SHALL
+be stored beneath
+`roi_staging/{site}/{sample}__{Nof}_{zoom}/roi{n:05}/{roi_coords}/{mask_hash}/`
+as `mask.png` and its derivatives (`masked.png`, `heightmap_masked.png`,
+`heightmap.npy`). The catalogue SHALL retain the full SHA-256 checksum for
+collision detection.
 
 #### Scenario: Distinct masks receive distinct product locations
 - **WHEN** two masks have different PNG bytes for the same ROI crop
@@ -89,7 +310,7 @@ prior records.
 #### Scenario: Class-only human correction reuses a chip
 - **WHEN** a human changes an ROI class without changing its bounding box
 - **THEN** the system SHALL append a new ROI record with a higher `roi_mark`
-  and SHALL reference the existing chip object key
+  and SHALL reference the existing staging chip key
 
 ### Requirement: Exceptional multi-object ROIs retain separate identities
 The system SHALL support more than one `objid` associated with an ROI when
