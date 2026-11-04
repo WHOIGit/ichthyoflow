@@ -60,9 +60,40 @@ lossless hexadecimal encoding of `x1`, `y1`, `x2`, and `y2`.
 
 The alternative of including a chronological mark in S3 paths was rejected:
 marks describe catalogue history, while coordinate keys describe the chip
-asset. Mask assets use `masks/{mask_hash}/`, where `mask_hash` is an
-eight-character SHA-256 prefix of the mask PNG and the full checksum remains
-in the catalogue.
+asset. Staged mask products use `mask-{mask_hash}/` beneath the crop, where
+`mask_hash` is an eight-character prefix of the mask geometry's SHA-256 (see
+below) and the full checksum remains in the catalogue.
+
+### Mask geometry lives in the catalogue as fullframe-anchored COCO RLE
+
+Masks are stored in the columnar catalogue, not only as `mask.png`. Each mask
+is a bitmap over its tight box in fullframe pixel coordinates
+(`mx1, my1, mx2, my2`, same convention as ROI boxes), encoded as COCO
+compressed RLE. Polygons were rejected as lossy. On 3,649 SAM2 masks from
+U1553, the compressed COCO RLE string had a median of 508 bytes (1,274 for the
+existing PNGs, 5,565 for raw packed bits). In Parquet, a zstd-compressed
+string column of these strings measured about 300 bytes per mask, versus about
+670 for `list<int32>` integer runs and 335 for pre-zlib'd blobs, so the `rle` column
+is pinned to the compressed string and every input is normalized to it.
+
+Fullframe anchoring was chosen over crop-relative storage. Crop-relative
+masks would change identity whenever an ROI box is edited, could not hold
+pixels outside the crop, and would complicate overlap checks between
+neighbouring or multi-object ROIs. The cost is a translation when rendering a
+chip-aligned product. RLE over the whole fullframe was rejected because its
+counts and decode canvas scale with the 20k+ pixel image.
+
+`mask_sha256` hashes a canonical string of encoding version, `ffid`, box, and
+RLE string, so identity does not depend on PNG encoder settings and does not
+change with bounding-box edits. Geometry is written once per `mask_sha256` to
+a `mask_geometry` table; mask state rows reference it, so a reviewer
+accepting an unchanged mask appends only a small state row. Mask PNGs and
+ROI heightmap products are derived from geometry and can be regenerated.
+
+Label Studio brush masks use their own row-major RGBA RLE over the task
+image. Imports decode the alpha channel, offset by the task's fullframe
+origin, and re-encode as COCO RLE; review tasks use full-resolution images so
+no resampling is needed.
 
 ### Revisions, marks, and assets have distinct roles
 
@@ -135,6 +166,11 @@ from inference.
 
 - [Eight-character mask hash collision] → Retain and verify the complete
   SHA-256 checksum before writing or reusing an object key.
+- [Label Studio brush RLE is mis-converted, e.g. transposed, thresholded
+  differently, or offset] → Test round trips with non-square asymmetric masks,
+  binarize with `alpha > 0`, and reject reduced-resolution task images.
+- [Mask products drift from catalogue geometry] → Treat geometry as the
+  authority and regenerate products from it rather than hashing PNG bytes.
 - [Coordinate rounding produces inconsistent chip keys] → Validate one
   inclusive/exclusive coordinate convention and canonical fixed-width
   hexadecimal encoder.

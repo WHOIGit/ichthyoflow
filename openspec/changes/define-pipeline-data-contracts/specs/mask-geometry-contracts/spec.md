@@ -1,0 +1,142 @@
+# Spec Delta
+
+## Purpose
+
+Defines how object masks are stored losslessly in the catalogue as
+fullframe-anchored COCO RLE geometry, how mask identity is derived from that
+geometry, and how mask-derived image products and Label Studio brush masks
+relate to it.
+
+## ADDED Requirements
+
+### Requirement: Mask geometry is anchored to fullframe coordinates
+The system SHALL record each mask as a binary bitmap over its tight box in the
+full-resolution fullframe pixel grid of one `ffid`. The box SHALL be
+`mx1`, `my1`, `mx2`, `my2` using the ROI convention: top-left inclusive,
+bottom-right exclusive. Mask geometry SHALL NOT reference an ROI crop or
+`roi_coords`.
+
+#### Scenario: Mask box is tight
+- **WHEN** a mask is recorded
+- **THEN** its first and last rows and columns SHALL each contain at least one
+  set pixel
+
+#### Scenario: Bounding-box edit leaves mask geometry unchanged
+- **WHEN** a human changes an ROI bounding box but not its mask pixels
+- **THEN** the mask geometry, `mask_sha256`, and `mask_hash` SHALL be unchanged
+
+#### Scenario: Mask extends beyond its ROI crop
+- **WHEN** set mask pixels fall outside the ROI bounding box
+- **THEN** the mask geometry SHALL retain those pixels
+
+### Requirement: Mask geometry is encoded as COCO compressed RLE
+The system SHALL encode the mask bitmap within its tight box as COCO
+compressed RLE: column-major runs beginning with a background run, serialized
+as the pycocotools compressed `counts` string, with size
+`[my2 - my1, mx2 - mx1]`. An empty mask SHALL NOT be recorded as geometry.
+
+#### Scenario: Geometry decodes losslessly
+- **WHEN** a mask bitmap is encoded and then decoded with pycocotools
+- **THEN** the decoded bitmap SHALL equal the original pixel for pixel
+
+### Requirement: Mask inputs are normalized to compressed RLE
+The system SHALL convert every incoming mask (bitmap, PNG, uncompressed COCO
+RLE with integer-list `counts`, compressed COCO RLE over another frame, or
+Label Studio brush RLE) to compressed COCO RLE over its tight fullframe box
+before hashing or storing it.
+
+#### Scenario: Uncompressed COCO RLE is normalized
+- **WHEN** a COCO annotation supplies `counts` as an integer list
+- **THEN** the stored `rle` SHALL be the compressed string for the same
+  bitmap and its `mask_sha256` SHALL equal that of the same mask supplied as
+  a bitmap
+
+#### Scenario: Full-image COCO RLE is re-boxed
+- **WHEN** a COCO RLE covers a whole fullframe or chip rather than the tight box
+- **THEN** the system SHALL decode it, compute the tight fullframe box, and
+  store the compressed string for that box
+
+### Requirement: Mask identity derives from canonical geometry
+The system SHALL compute `mask_sha256` as the SHA-256 of the UTF-8 string
+`coco_rle:v1|{ffid}|{mx1}|{my1}|{mx2}|{my2}|{rle}`, with decimal integers
+and `rle` the compressed COCO RLE string. `mask_hash` SHALL be the first eight
+hexadecimal characters of `mask_sha256`.
+
+#### Scenario: Identical masks from different sources share identity
+- **WHEN** inference and a Label Studio import yield the same bitmap at the
+  same fullframe position
+- **THEN** both SHALL resolve to the same `mask_sha256`
+
+#### Scenario: PNG encoding does not affect identity
+- **WHEN** two `mask.png` files encode the same bitmap with different bytes
+- **THEN** their masks SHALL have the same `mask_sha256`
+
+### Requirement: Mask geometry is a content-addressed columnar table
+The system SHALL store mask geometry in an append-only `mask_geometry` table
+with one row per `mask_sha256`, holding `mask_hash`, `site`, `ssid`, `ffid`,
+`mx1`, `my1`, `mx2`, `my2`, `area_px`, `encoding`, and `rle`. `rle`
+SHALL be a string column holding the compressed COCO RLE `counts` string, compressed
+with zstd, and SHALL NOT hold integer lists or pre-compressed blobs. Writes
+SHALL insert only absent keys.
+
+#### Scenario: Integer-list RLE is refused by the table
+- **WHEN** a writer submits `rle` as an integer list or binary blob
+- **THEN** the `mask_geometry` write SHALL fail validation
+
+#### Scenario: Existing geometry is not rewritten
+- **WHEN** a mask whose `mask_sha256` already exists is recorded again
+- **THEN** the system SHALL verify the stored canonical string is identical
+  and SHALL NOT append a second geometry row
+
+#### Scenario: Hash prefix collision is detected
+- **WHEN** two different geometries share a `mask_hash`
+- **THEN** the system SHALL distinguish them by `mask_sha256` and SHALL NOT
+  reuse either one's staged products for the other
+
+### Requirement: Mask states reference geometry without copying it
+Mask state records SHALL reference geometry by `mask_sha256` and SHALL NOT
+embed mask encodings. Each state SHALL carry `roiid`, `objid`,
+`roi_mask_mark`, a review status, its source, provenance, and its parent
+state when one exists.
+
+#### Scenario: Human verifies an unchanged mask
+- **WHEN** a reviewer accepts an inferred mask without edits
+- **THEN** the system SHALL append a verified mask state referencing the
+  inferred state's `mask_sha256`
+- **AND** SHALL NOT append a `mask_geometry` row
+
+#### Scenario: Human edits a mask
+- **WHEN** a reviewer changes mask pixels
+- **THEN** the system SHALL append the new geometry and a mask state whose
+  parent is the reviewed state
+
+### Requirement: Mask products derive from mask geometry
+Mask geometry SHALL be the authority for mask-derived products (`mask.png`,
+`masked.png`, ROI heightmap arrays, and their canonical copies). Products for
+an ROI crop SHALL be rendered by shifting the geometry by `(mx1 - x1, my1 - y1)`
+and clipping it to the crop, and SHALL be regenerable from the catalogue.
+
+#### Scenario: Regenerated mask PNG matches geometry
+- **WHEN** `mask.png` is regenerated for an ROI crop
+- **THEN** each of its pixels SHALL equal the decoded geometry at the same
+  fullframe position
+
+### Requirement: Label Studio brush masks convert exactly to COCO geometry
+Label Studio brush RLE is row-major RGBA over the whole task image and is not
+COCO RLE. Mask imports SHALL decode it, binarize the alpha channel with
+`alpha > 0`, offset by the task image's fullframe origin, and re-encode as
+COCO geometry. Mask review tasks SHALL use full-resolution task images.
+
+#### Scenario: Brush mask round-trips through Label Studio
+- **WHEN** stored geometry is exported as a brush mask and imported unchanged
+- **THEN** the imported geometry SHALL have the same `mask_sha256`
+
+#### Scenario: Axis order is preserved
+- **WHEN** a non-square, asymmetric brush mask is imported
+- **THEN** its COCO geometry SHALL decode to the same pixels, not their
+  transpose
+
+#### Scenario: Reduced-resolution task image is rejected
+- **WHEN** a mask import references a task image whose pixel grid is not the
+  full-resolution fullframe grid
+- **THEN** the import SHALL fail rather than resample the mask

@@ -64,10 +64,11 @@ records for idempotent retry or reconciliation.
   incomplete record without duplicating scientific history
 
 ### Requirement: Mask workflows persist inference before review
-The mask workflow SHALL persist mask products and a mask revision before
-creating an optional human mask-review task. A human mask import SHALL append
-a new mask revision and mask mark while retaining links to unchanged products
-when applicable.
+The mask workflow SHALL persist mask geometry, mask products, and a mask
+revision before creating an optional human mask-review task. A human mask
+import SHALL convert Label Studio brush masks to COCO geometry and SHALL
+append a new mask revision and mask mark, reusing unchanged geometry and
+products when applicable.
 
 #### Scenario: Human corrects one mask
 - **WHEN** a reviewer changes one inferred mask

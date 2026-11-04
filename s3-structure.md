@@ -45,7 +45,8 @@ stored under the `ff_original_file` column.
   - x1/y1 inclusive, x2/y2 exclusive
   - used in `roi_staging` to identify different bbox "cuts" of a roi object
 
-`mask_hash` is the first 8 hex of SHA-256 of `mask.png` bytes 
+`mask_hash` is the first 8 hex of `mask_sha256`, the SHA-256 of the mask's catalogue geometry
+  (COCO RLE over its tight box in fullframe coords, see `mask-geometry-contracts`), not of PNG bytes
   - the full digest is kept in catalogue
   - used in `roi_staging` to identify different mask variations of a roi object
 

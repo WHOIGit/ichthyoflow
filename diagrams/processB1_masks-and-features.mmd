@@ -27,7 +27,7 @@ flowchart TB
 
     MASK_MODEL_INFERENCE --> MASK_INFERENCE_RESULTS
 
-    DB_MASKS[("DB · Mask Data")]
+    DB_MASKS[("DB · Mask Data<br>DB · ROI Data")]
     MASK_INFERENCE_RESULTS --> DB_MASKS
 
     %% Human Mask Review %%
@@ -93,7 +93,7 @@ flowchart TB
     HUMAN_MASK_REVIEW ~~~ S3_HMAP
     HUMAN_MASK_REVIEW ~~~ DB_ROIS
 
-    DB_MASKS_REVIEWED[("DB · Mask Data")]
+    DB_MASKS_REVIEWED[("DB · Mask Data<br>DB · ROI Data")]
     HUMAN_MASK_REVIEW --> DB_MASKS_REVIEWED
     DB_MASKS_REVIEWED ---> CREATE_MASK_PRODUCTS
 

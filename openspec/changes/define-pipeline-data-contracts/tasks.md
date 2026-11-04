@@ -10,7 +10,7 @@
 ## 2. Process schema modules
 
 - [ ] 2.1 Add ingestion schemas for fullframe input, canonical products, detection candidates, ROI revisions, human ROI imports, and deletion actions; verify class-only edits reuse a chip reference and bbox edits require a new coordinate key.
-- [ ] 2.2 Add mask and feature schemas for mask revisions, full mask checksums, mask-product references, feature dictionaries, and parent lineage; verify an eight-character S3 hash is checked against the full hash before reuse.
+- [ ] 2.2 Add mask and feature schemas for mask geometry references, mask revisions, full mask checksums, mask-product references, feature dictionaries, and parent lineage; verify an eight-character S3 hash is checked against the full hash before reuse.
 - [x] 2.3 Generate versioned tooth and denticle taxonomy modules from the coding references, including leaf-only Type values; verify every source label validates and an invalid Type label fails validation.
 - [ ] 2.4 Add morphotype schemas and columnar index schemas for per-head labels/confidences, full inference JSON, embedding arrays, and human parent lineage; verify human records have null confidences and preserve their seed revision.
 
@@ -26,6 +26,15 @@
 - [ ] 4.1 Implement append-only catalogue writers and readers for ROI state, mask state, object associations, canonical-object selections, and lineage edges; verify current state resolves from the highest applicable mark without mutating prior rows.
 - [ ] 4.2 Register Improv image, provenance, and index tables for pipeline products and query projections; verify a round trip preserves full provenance payloads, registered `site`/`ssid`/`ffid` identifiers, and indexed fields.
 - [ ] 4.3 Implement full-checksum collision detection for abbreviated mask-hash S3 paths; verify a conflicting eight-character prefix cannot silently overwrite a different mask.
+
+## 4a. Mask geometry
+
+- [ ] 4a.1 Implement COCO RLE mask geometry encode/decode over a tight fullframe box (`mx1`, `my1`, `mx2`, `my2`); verify lossless round trips, tight-box detection, and rejection of empty masks.
+- [ ] 4a.1b Normalize all mask inputs (bitmaps, PNGs, integer-list COCO RLE, full-image COCO RLE, Label Studio brush RLE) to compressed COCO RLE over the tight box; verify each input form of one mask yields the same `rle` string and `mask_sha256`.
+- [ ] 4a.2 Implement canonical `mask_sha256` / `mask_hash` derivation from `coco_rle:v1|{ffid}|{mx1}|{my1}|{mx2}|{my2}|{rle}`; verify identical bitmaps from PNG, inference, and Label Studio sources share one hash and a bbox edit leaves it unchanged.
+- [ ] 4a.3 Register the append-only `mask_geometry` table with a zstd-compressed string `rle` column (compressed COCO RLE only) and insert-if-absent writes; verify verifying an unchanged mask appends a state row but no geometry row, and full-checksum mismatches are rejected.
+- [ ] 4a.4 Render `mask.png`, `masked.png`, and ROI heightmap arrays from geometry for a given `roi_coords` crop; verify regenerated products match the decoded geometry pixel for pixel, including clipping of out-of-crop pixels.
+- [ ] 4a.5 Implement Label Studio brush RLE ↔ COCO geometry conversion; verify non-square asymmetric masks round-trip to the same `mask_sha256`, axis order is preserved, and reduced-resolution task images are rejected.
 
 ## 5. Prefect automated flows
 

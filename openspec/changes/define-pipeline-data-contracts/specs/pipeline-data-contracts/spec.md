@@ -349,17 +349,21 @@ staging chip key SHALL be that directory followed by `chip.png`.
   `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/chip.png`
 
 ### Requirement: Mask products are content-addressed
-The system SHALL derive `mask_hash` from the PNG mask bytes using a SHA-256
-digest truncated to eight hexadecimal characters. Staged mask products SHALL
-be stored in a `mask-{mask_hash}/` directory beneath the ROI's staging crop
-directory as `mask.png` and its derivatives (`masked.png`, `heightmap_masked.npy`,
-`heightmap.npy`). The catalogue SHALL retain the full SHA-256 checksum for
-collision detection.
+The system SHALL take `mask_hash` and `mask_sha256` from the mask's catalogue
+geometry, as defined by `mask-geometry-contracts`, not from PNG bytes. Staged
+mask products SHALL be stored in a `mask-{mask_hash}/` directory beneath the
+ROI's staging crop directory as `mask.png` and its derivatives (`masked.png`,
+`heightmap_masked.npy`, `heightmap.npy`), rendered from that geometry.
 
 #### Scenario: Distinct masks receive distinct product locations
-- **WHEN** two masks have different PNG bytes for the same ROI crop
+- **WHEN** two masks have different geometry for the same ROI crop
 - **THEN** the system SHALL write their products beneath different
   `mask-{mask_hash}` directories
+
+#### Scenario: One mask staged under two crops
+- **WHEN** the same mask geometry is staged for two `roi_coords` crops of an ROI
+- **THEN** both crop directories SHALL use the same `mask-{mask_hash}` name
+  and SHALL hold products rendered for their own crop
 
 #### Scenario: Mask key extends the staging chip directory
 - **WHEN** a mask with `mask_hash` `a1b2c3d4` is staged for the ROI crop at

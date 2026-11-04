@@ -16,6 +16,11 @@ workflows.
 - Establish immutable S3 paths for fullframes, ROI chips, and mask products.
 - Add Pydantic contracts for ingestion, masks/features, morphotype inference,
   human revisions, provenance, and catalogue records.
+- Store mask geometry losslessly in the catalogue as COCO RLE over a tight
+  box in fullframe coordinates, in a content-addressed `mask_geometry` table;
+  derive `mask_hash` from that geometry and treat mask PNGs and heightmap
+  arrays as derived products. Convert Label Studio brush RLE to COCO RLE on
+  import.
 - Define append-only ROI and mask history using `roi_mark` and
   `roi_mask_mark`, including human-created, corrected, deleted, and
   multi-object ROI cases.
@@ -41,6 +46,9 @@ workflows.
   processes.
 - `morphotype-taxonomy-contracts`: Defines versioned tooth and denticle
   multi-head morphology records and queryable outputs.
+- `mask-geometry-contracts`: Defines fullframe-anchored COCO RLE mask
+  geometry, geometry-derived mask identity, the `mask_geometry` table, and
+  exact Label Studio brush-mask conversion.
 
 ### Modified Capabilities
 
