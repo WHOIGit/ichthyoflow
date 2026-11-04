@@ -43,8 +43,8 @@ flowchart TB
     S3_ROI_CHIP --o |"Chip"|PROCESS_MASKS
     S3_FULLFRAME --o |"Heightmap"|PROCESS_MASKS
     PROCESS_MASKS --> |"Features<br>+ Provenance"|DB_ROIS2
-    PROCESS_MASKS --> |"Mask, Masked,
-                         Masked Heightmap PNG + NPY"|S3_ROI_CHIP2
+    PROCESS_MASKS --> |"Mask PNG, Masked PNG,
+                         Heightmap CSV + Masked Heightmap CSV"|S3_ROI_CHIP2
 
     %% Classification Process %%
     S3_ROI_CHIP --o |Chip|PROCESS_CLASSIFICATION

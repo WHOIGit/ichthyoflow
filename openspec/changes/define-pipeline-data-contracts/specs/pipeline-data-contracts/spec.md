@@ -298,8 +298,8 @@ segments.
 - **THEN** the keys SHALL be `roi_chips/{site}/{ssid}/{roiid}.chip.png`,
   `roi_masks/{site}/{ssid}/{roiid}.mask.png`,
   `roi_masked/{site}/{ssid}/{roiid}.masked.png`,
-  `roi_heightmap_masked/{site}/{ssid}/{roiid}.heightmap_masked.png`, and
-  `roi_heightmap_arrays/{site}/{ssid}/{roiid}.heightmap.npy`
+  `roi_heightmap_masked/{site}/{ssid}/{roiid}.heightmap_masked.csv`, and
+  `roi_heightmap_arrays/{site}/{ssid}/{roiid}.heightmap.csv`
 
 #### Scenario: Canonical chip key omits the object identifier
 - **WHEN** the system writes the canonical chip for
@@ -307,6 +307,28 @@ segments.
 - **THEN** its key SHALL be
   `roi_chips/TN449-3GC/TN449-3GC__104-106cm__N1of1/TN449-3GC__104-106cm__N1of1_Z200__roi00001.chip.png`
 - **AND** its `objid` SHALL be resolved from the catalogue
+
+### Requirement: Canonical ROI heightmaps are three-decimal CSV
+The system SHALL write canonical ROI heightmap products
+(`{roiid}.heightmap.csv` and `{roiid}.heightmap_masked.csv`) as plain-text CSV
+in the same form as the instrument height export: one line per pixel row,
+one comma-separated value per pixel column, no header, every value formatted
+to exactly three decimal places. Each CSV SHALL cover the ROI bounding box of
+the fullframe heightmap. `{roiid}.heightmap.csv` SHALL carry the heightmap
+values unchanged, including `-1.000` for pixels without data.
+`{roiid}.heightmap_masked.csv` SHALL carry the same values inside the mask
+and `0.000` for every pixel outside the mask.
+
+#### Scenario: ROI heightmap preserves source precision
+- **WHEN** a fullframe heightmap pixel inside an ROI holds the float32 nearest
+  to `412.357`
+- **THEN** the matching value in `{roiid}.heightmap.csv` SHALL be written as
+  `412.357`
+
+#### Scenario: Masked ROI heightmap zeroes the background
+- **WHEN** a pixel lies inside the ROI bounding box but outside its mask
+- **THEN** `{roiid}.heightmap_masked.csv` SHALL hold `0.000` for that pixel
+- **AND** `{roiid}.heightmap.csv` SHALL hold that pixel's heightmap value
 
 ### Requirement: ROI staging storage is coordinate-addressed
 The system SHALL encode an ROI crop as `roi_coords`, a concatenation of four

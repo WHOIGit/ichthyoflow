@@ -74,8 +74,8 @@ fullframe_zarr/                                           RESERVED for future de
 roi_chips/{site}/{ssid}/{roiid}.chip.png                  canonical ROI products
 roi_masks/{site}/{ssid}/{roiid}.mask.png
 roi_masked/{site}/{ssid}/{roiid}.masked.png
-roi_heightmap_masked/{site}/{ssid}/{roiid}.heightmap_masked.png
-roi_heightmap_arrays/{site}/{ssid}/{roiid}.heightmap.npy
+roi_heightmap_masked/{site}/{ssid}/{roiid}.heightmap_masked.csv  3-decimal CSV, masked area = 0.000
+roi_heightmap_arrays/{site}/{ssid}/{roiid}.heightmap.csv         3-decimal CSV, bbox crop, -1.000 = no data
 
 # ephemeral ROI-product staging area
 roi_staging/{site}/{ffid}/roi{n:05}/{roi_coords}/         
@@ -139,6 +139,9 @@ NOTE 1: heightmaps
     rows and right 1-4 cols are -1 (margin = ((size - 2) mod 4) + 1). Heightmap and image are
     normally the same pixel size, but undesired anomalies do occur.
     Details: SCRATCH/heightmap-analysis/README.md
+    Canonical ROI heightmaps (`{roiid}.heightmap.csv`, `{roiid}.heightmap_masked.csv`) are written
+    in the instrument's CSV form: no header, one line per row, values to 3 decimals; the masked
+    variant sets every pixel outside the mask to 0.000.
 
 NOTE 2: image versions
     Multiple images of one slide section coexist under the same {site}/, distinguished by ffid
