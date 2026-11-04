@@ -26,7 +26,6 @@
     GENERATE_FF_PRODUCTS --> S3_PNG
     GENERATE_FF_PRODUCTS --> S3_HMAP
     GENERATE_FF_PRODUCTS -->|"Downsample ½"| S3_HALF
-    GENERATE_FF_PRODUCTS -.-> S3_ZARR
 
 
     %% Making ROIs %%
@@ -36,53 +35,72 @@
     INFERENCE_RESULTS[["Inference Results:
                        - BBoxes
                        - Classes"]]
+    ASSIGN_ROI_ID["Assign stable roi-id values
+                   + Cut ROI chips"]
 
     TUNE_INFERENCE --o MODEL_INFERENCE
     S3_PNG ---> MODEL_INFERENCE
-    %% S3_ZARR -..-> MODEL_INFERENCE
-
-
-    CHOICE_HUMANREVIEW{"Human<br>Verification"}
-    CREATE_LS_TASK["Create LabelStudio Task"]
-    HUMAN_REVIEW{{"Human corrects and validates bounding boxes and classes in LabelStudio"}}
-    DB_ROI1[("DB - ROI Data")]
-    ASSIGN_ROI_ID["Assign stable roi-id values
-                   + Create ROI chips"]
-
     MODEL_INFERENCE --> INFERENCE_RESULTS
-    INFERENCE_RESULTS --> CHOICE_HUMANREVIEW
-    CHOICE_HUMANREVIEW -.-> |"Yes"| CREATE_LS_TASK
-    CHOICE_HUMANREVIEW --> |"No<br>[to Staging]"|ASSIGN_ROI_ID
-    S3_HALF ------o CREATE_LS_TASK
-    CREATE_LS_TASK --> HUMAN_REVIEW ---> |"[to Canonical]"|ASSIGN_ROI_ID
-    DB_ROI1 ---o |"ROI ID<br>Bbox Coords"|ASSIGN_ROI_ID
+    INFERENCE_RESULTS --> ASSIGN_ROI_ID
 
-    %% Save ROIs to Storage %%
-    S3_ROI_REVISIONS[("S3 · roi_staging
+
+    %% Save Inferred ROIs %%
+    S3_ROI_STAGING_INFERENCE[("S3 · roi_staging
 / {site} / {ffid} / roi{n:05} /
 {roi_coords} / chip.png")]
-    S3_ROI_FINAL[("S3 · roi_chips
+    S3_ROI_STAGING_HUMAN[("S3 · roi_staging
+/ {site} / {ffid} / roi{n:05} /
+{roi_coords} / chip.png")]
+    DB_ROIS_INFERRED[("DB · ROI Data
+                      <br>Unverified ROIs
+                      + Provenance")]
+
+    ASSIGN_ROI_ID ---> |"Chips"|S3_ROI_STAGING_INFERENCE
+    ASSIGN_ROI_ID ---> |"ROI ID
+    BBox Coords
+    Class
+    (Tooth / Denticle )
+    ( Fragment / Other)
+    + Provenance"|DB_ROIS_INFERRED
+
+
+    %% Human Verification %%
+    CHOICE_HUMANVERIFY{Human<br>Verification?}
+    HUMAN_VERIFICATION_DEFERED(Defered)
+    CREATE_LS_TASK["Create LabelStudio Task"]
+    HUMAN_REVIEW{{"Human corrects and validates bounding boxes and classes in LabelStudio"}}
+    CUT_EDITED_CHIP["Cut new/updated chips if needed"]
+
+    DB_ROIS_INFERRED --> CHOICE_HUMANVERIFY
+    CHOICE_HUMANVERIFY -.-> |"Yes"|CREATE_LS_TASK
+    CHOICE_HUMANVERIFY --x |"No"|HUMAN_VERIFICATION_DEFERED
+    S3_HALF ---------o CREATE_LS_TASK
+    CREATE_LS_TASK --> HUMAN_REVIEW
+    HUMAN_REVIEW --> CUT_EDITED_CHIP
+    S3_PNG --o CUT_EDITED_CHIP
+
+    %% Save Verified ROIs %%
+    DB_ROIS_VERIFIED[("DB · ROI Data
+                      <br>Verified ROIs
+                      (new roi_mark)
+                      + Lineage + Provenance")]
+    SAVE_CANONICAL_CHOICE{Confirm<br>Canonical?<br> -> Yes.}
+    S3_ROI_CANONICAL[("S3 · roi_chips
                   / {site} / {ssid} /
                   {roiid}.chip.png")]
     S3_ANNOTATED[("S3 · fullframe_annotated
                    / {site} /
                    {ffid}.annotated.jpg
                    (¼ downsample)")]
-    DB_ROIS2[("DB - ROI Data")]
     OUTPUT[\"Downstream Processes"\]
 
-    ASSIGN_ROI_ID -.-> |"Canonical Copy"|S3_ROI_FINAL
-    ASSIGN_ROI_ID -.-> |"ROI Boxes + Labels"|S3_ANNOTATED
-    ASSIGN_ROI_ID ---> |"Chip"|S3_ROI_REVISIONS
-    ASSIGN_ROI_ID ---> |"ROI ID
-    BBox Coords
-    Class
-    (Tooth / Denticle )
-    ( Fragment / Other)
-    + Provenance"|DB_ROIS2
-    S3_ROI_REVISIONS --> OUTPUT
-    DB_ROIS2 --> OUTPUT
-
+    CUT_EDITED_CHIP ---> |"New Chips"|S3_ROI_STAGING_HUMAN
+    CUT_EDITED_CHIP ---> |"Chip Records"|DB_ROIS_VERIFIED
+    CUT_EDITED_CHIP --> SAVE_CANONICAL_CHOICE
+    SAVE_CANONICAL_CHOICE -.-> |"Canonical Copy"|S3_ROI_CANONICAL
+    SAVE_CANONICAL_CHOICE -.-> |"Redraw ROI Boxes + Labels"|S3_ANNOTATED
+    S3_ROI_STAGING_HUMAN --> OUTPUT
+    DB_ROIS_VERIFIED --> OUTPUT
 
     classDef boldify stroke-width:5px;
-    class INPUT,TUNE_INFERENCE,CHOICE_HUMANREVIEW,HUMAN_REVIEW,OUTPUT boldify;
+    class INPUT,TUNE_INFERENCE,CHOICE_HUMANVERIFY,SAVE_CANONICAL_CHOICE,HUMAN_REVIEW,OUTPUT boldify;

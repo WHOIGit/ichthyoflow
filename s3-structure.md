@@ -83,7 +83,7 @@ roi_staging/{site}/{ffid}/roi{n:05}/{roi_coords}/
     mask-{mask_hash}/
         mask.png
         masked.png
-        heightmap_masked.png
+        heightmap_masked.npy
         heightmap.npy
 
 # Frozen Assets
@@ -142,6 +142,8 @@ NOTE 1: heightmaps
     Canonical ROI heightmaps (`{roiid}.heightmap.csv`, `{roiid}.heightmap_masked.csv`) are written
     in the instrument's CSV form: no header, one line per row, values to 3 decimals; the masked
     variant sets every pixel outside the mask to 0.000.
+    Staged ROI heightmaps (`heightmap.npy`, `heightmap_masked.npy`) are float32 arrays with the
+    same values as the CSVs: -1 = no data, 0 = outside the mask.
 
 NOTE 2: image versions
     Multiple images of one slide section coexist under the same {site}/, distinguished by ffid

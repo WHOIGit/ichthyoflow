@@ -1,3 +1,10 @@
+---
+config:
+  flowchart:
+    subGraphTitleMargin:
+      top: 0
+      bottom: 30
+---
 flowchart TB
 
     %% Data Sources %%
@@ -6,56 +13,93 @@ flowchart TB
                  <br>ROI Chip (Staged)
                  {roi_coords} / chip.png")]
 
-    S3_HMAP[("S3 · fullframe_heightmaps
-             / {site} /
-             {ffid}.heightmap.npz")]
 
-    DB_ROIS[("DB · ROI Data")]
-
-
-    %% Mask Inference + Review %%
+    %% Mask Inference %%
     JOB_KICKOFF[/Kickoff ROI Mask Segmentation/]
     TUNE_MASK_INFERENCE{{"Optional adjustment of mask inference settings"}}
     MASK_MODEL_INFERENCE["Infer object masks"]
     MASK_INFERENCE_RESULTS[["Mask Inference Results:
                             <br>Binary Object Mask"]]
-    CHOICE_MASK_VERIFICATION{"Skip Human Verification?"}
-    CREATE_LS_MASK_TASK["Create LabelStudio
-                         Mask Task"]
-    HUMAN_MASK_REVIEW_SELECTION{{Select ROIs that need touchups}}
-    HUMAN_MASK_REVIEW{{"Human corrects and validates object masks in LabelStudio"}}
-    CREATE_MASK_PRODUCTS["Create mask products:
-                      <br>- 1-bit mask PNG
-                          - Masked ROI image
-                          - Masked heightmap PNG
-                          - Masked heightmap array"]
-
 
     TUNE_MASK_INFERENCE --o MASK_MODEL_INFERENCE
     JOB_KICKOFF ---> MASK_MODEL_INFERENCE
     S3_ROI_CHIP --o |"Chip (Staged)"|MASK_MODEL_INFERENCE
 
     MASK_MODEL_INFERENCE --> MASK_INFERENCE_RESULTS
-    MASK_INFERENCE_RESULTS --> CHOICE_MASK_VERIFICATION
 
-    CHOICE_MASK_VERIFICATION -.->|"Yes"| HUMAN_MASK_REVIEW_SELECTION
-    CHOICE_MASK_VERIFICATION -->|"No<br>[to Staging]"| CREATE_MASK_PRODUCTS
+    DB_MASKS[("DB · Mask Data")]
+    MASK_INFERENCE_RESULTS --> DB_MASKS
 
-    HUMAN_MASK_REVIEW_SELECTION --> |"Selected"|CREATE_LS_MASK_TASK
-    HUMAN_MASK_REVIEW_SELECTION --> |"Pass<br>[to Canonical]"|CREATE_MASK_PRODUCTS
+    %% Human Mask Review %%
+    subgraph GROUP_HUMAN_REVIEW["Human Mask Review"]
+        direction TB
+        S3_ROI_CHIP_REVIEW[("S3 · roi_staging
+                            / {site} / {ffid} / roi{n:05} /
+                            <br>ROI Chip (Staged)
+                            {roi_coords} / chip.png")]
 
-    S3_ROI_CHIP --o |"Chip (Staged)"|CREATE_LS_MASK_TASK
-    CREATE_LS_MASK_TASK --> HUMAN_MASK_REVIEW --> |"[to Canonical]"|CREATE_MASK_PRODUCTS
+        HUMAN_MASK_REVIEW_SELECTION{{Select ROI masks that need touchups}}
+        CREATE_LS_MASK_TASK["Create LabelStudio
+                             Mask Task"]
+        HUMAN_MASK_REVIEW{{"Human corrects and validates object masks in LabelStudio"}}
 
-    S3_HMAP --o |"Heightmap Array"|CREATE_MASK_PRODUCTS
-    DB_ROIS --o|"ROI/Object ID + BBox"| CREATE_MASK_PRODUCTS
+        HUMAN_MASK_REVIEW_SELECTION --> |"Selected"|CREATE_LS_MASK_TASK
+        S3_ROI_CHIP_REVIEW --o |"Chip (Staged)"|CREATE_LS_MASK_TASK
+        CREATE_LS_MASK_TASK --> HUMAN_MASK_REVIEW
+    end
+
+    %% Mask Products + Features %%
+    subgraph GROUP_MASK_PRODUCTS["Create Mask Products+Features"]
+        direction TB
+        S3_HMAP[("S3 · fullframe_heightmaps
+                 / {site} /
+                 {ffid}.heightmap.npz")]
+
+        DB_ROIS[("DB · ROI Data")]
+
+        CREATE_MASK_PRODUCTS["Create mask products:
+                          <br>- 1-bit mask PNG
+                              - Masked ROI image
+                              - ROI Heightmap CSV/NPY
+                              - Masked ROI heightmap CSV/NPY"]
+
+        S3_MASK_REVISIONS[("S3 · roi_staging
+                            / {site} / {ffid} /
+                            roi{n:05} / {roi_coords} /
+                            mask-{mask_hash} / *")]
+
+        DERIVE_TABULAR_FEATURES["Derive tabular features"]
+
+        DB_ROI_FEATURES[("DB · ROI Feature Data
+                          <br>Feature Values
+                          + Provenance")]
+
+        S3_HMAP --o |"Heightmap Array"|CREATE_MASK_PRODUCTS
+        DB_ROIS --o|"ROI/Object ID + BBox"| CREATE_MASK_PRODUCTS
+
+        CREATE_MASK_PRODUCTS ---> |"mask.png
+                                   masked.png
+                                   heightmap_masked.npy
+                                   heightmap.npy"|S3_MASK_REVISIONS
+        CREATE_MASK_PRODUCTS --> DERIVE_TABULAR_FEATURES
+        DERIVE_TABULAR_FEATURES --> DB_ROI_FEATURES
+    end
+
+    %% Mask Data -> Groups %%
+    DB_MASKS --------> CREATE_MASK_PRODUCTS
+    DB_MASKS --> HUMAN_MASK_REVIEW_SELECTION
+
+    %% Layout only: invisible links keep GROUP_MASK_PRODUCTS below GROUP_HUMAN_REVIEW %%
+    HUMAN_MASK_REVIEW ~~~ S3_HMAP
+    HUMAN_MASK_REVIEW ~~~ DB_ROIS
+
+    DB_MASKS_REVIEWED[("DB · Mask Data")]
+    HUMAN_MASK_REVIEW --> DB_MASKS_REVIEWED
+    DB_MASKS_REVIEWED ---> CREATE_MASK_PRODUCTS
 
 
-    %% Save Mask Products %%
-    S3_MASK_REVISIONS[("S3 · roi_staging
-                        / {site} / {ffid} /
-                        roi{n:05} / {roi_coords} /
-                        mask-{mask_hash} / *")]
+    %% Canonical Promotion %%
+    SAVE_CANONICAL_CHOICE{Confirm<br>Canonical?<br> -> Yes.}
 
     S3_MASK_FINAL[("S3 · roi_*
     - roi_masks
@@ -64,34 +108,20 @@ flowchart TB
     - roi_heightmap_arrays
 
     <br>/ {site} / {ssid} /
-    <br>{roiid}.{product}.{ext}")]
+    <br>{roiid}.mask.png
+{roiid}.masked.png
+{roiid}.heightmap_masked.csv
+{roiid}.heightmap.csv")]
 
-    CREATE_MASK_PRODUCTS --> |"mask.png
-                               masked.png
-                               heightmap_masked.png
-                               heightmap.npy"|S3_MASK_REVISIONS
-    CREATE_MASK_PRODUCTS -..->|"Canonical Copy
-                            <br>{roiid}.mask.png
-                                {roiid}.masked.png
-                                {roiid}.heightmap_masked.csv
-                                {roiid}.heightmap.csv"| S3_MASK_FINAL
+    HUMAN_MASK_REVIEW -.-o SAVE_CANONICAL_CHOICE
+    CREATE_MASK_PRODUCTS --> SAVE_CANONICAL_CHOICE
+    SAVE_CANONICAL_CHOICE --> |"Canonical Copy"|S3_MASK_FINAL
 
-
-    %% Tabular Features %%
-    DERIVE_TABULAR_FEATURES["Derive tabular features"]
-
-    DB_ROI_FEATURES[("DB · ROI Feature Data
-                      <br>Feature Values
-                      + Provenance")]
-
+    %% Downstream %%
     OUTPUT[\"Downstream Analyses"\]
-
-    CREATE_MASK_PRODUCTS --> DERIVE_TABULAR_FEATURES
-    DERIVE_TABULAR_FEATURES --> DB_ROI_FEATURES
 
     S3_MASK_REVISIONS --> OUTPUT
     DB_ROI_FEATURES --> OUTPUT
 
-
     classDef boldify stroke-width:5px;
-    class JOB_KICKOFF,TUNE_MASK_INFERENCE,CHOICE_MASK_VERIFICATION,HUMAN_MASK_REVIEW_SELECTION,HUMAN_MASK_REVIEW,OUTPUT boldify;
+    class JOB_KICKOFF,TUNE_MASK_INFERENCE,HUMAN_MASK_REVIEW_SELECTION,HUMAN_MASK_REVIEW,OUTPUT boldify;

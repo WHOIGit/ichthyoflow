@@ -352,7 +352,7 @@ staging chip key SHALL be that directory followed by `chip.png`.
 The system SHALL derive `mask_hash` from the PNG mask bytes using a SHA-256
 digest truncated to eight hexadecimal characters. Staged mask products SHALL
 be stored in a `mask-{mask_hash}/` directory beneath the ROI's staging crop
-directory as `mask.png` and its derivatives (`masked.png`, `heightmap_masked.png`,
+directory as `mask.png` and its derivatives (`masked.png`, `heightmap_masked.npy`,
 `heightmap.npy`). The catalogue SHALL retain the full SHA-256 checksum for
 collision detection.
 
@@ -366,6 +366,18 @@ collision detection.
   `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/`
 - **THEN** its key SHALL be
   `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/mask-a1b2c3d4/mask.png`
+
+### Requirement: Staged ROI heightmaps are float32 NPY matching the CSV values
+The system SHALL store staged ROI heightmaps (`heightmap.npy`,
+`heightmap_masked.npy`) as 2-D float32 NPY arrays covering the ROI bounding
+box of the fullframe heightmap, holding the same values as their canonical
+CSV counterparts: `-1` for pixels without height data and, in
+`heightmap_masked.npy`, `0` for every pixel outside the mask.
+
+#### Scenario: Staged array and canonical CSV agree
+- **WHEN** a staged ROI heightmap is promoted to its canonical CSV
+- **THEN** every CSV value SHALL equal the matching NPY value rounded to
+  three decimals, with `-1` written as `-1.000` and `0` as `0.000`
 
 ### Requirement: Catalogue history is append-only and marked
 The system SHALL retain every ROI and mask state as an append-only catalogue
