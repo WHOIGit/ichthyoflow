@@ -53,5 +53,5 @@
 
 - [ ] 7.1 Add end-to-end tests covering inference, human bbox correction, class-only correction, deletion, reimaging with shared object identity, and the exceptional multi-object ROI case; verify S3 keys and catalogue histories match the contracts.
 - [ ] 7.2 Add end-to-end tests for SQL registration, incomplete-write reconciliation, review dispatch, duplicate-export detection, and review import; verify SQL operational state does not overwrite columnar scientific history.
-- [ ] 7.3 Update the detailed pipeline Mermaid diagrams, `S3-structure.md`, and README to match the implemented contracts; verify the documented paths and flow boundaries agree with generated schema examples.
+- [ ] 7.3 Update the detailed pipeline Mermaid diagrams in `design/diagrams/`, `design/S3-STRUCTURE.md`, `design/ROI-DB.md`, and README to match the implemented contracts; verify the documented paths and flow boundaries agree with generated schema examples.
 - [ ] 7.4 Run the project test suite, schema validation tests, and `openspec validate define-pipeline-data-contracts --strict`; verify all checks pass.

@@ -3,9 +3,9 @@
 ## Context
 
 See [proposal.md](proposal.md) for motivation. The detailed pipeline diagrams
-identify three process boundaries: fullframe ingestion and ROI detection,
-masking plus feature extraction, and tooth/denticle morphotype
-classification. The implementation needs immutable image products, an
+in `design/diagrams/` identify three process boundaries: fullframe ingestion
+and ROI detection, masking plus feature extraction, and tooth/denticle
+morphotype classification. The implementation needs immutable image products, an
 append-only scientific history, and human review that may occur long after an
 automated run completes.
 

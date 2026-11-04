@@ -1,10 +1,11 @@
 # ROI Data DB
 
-Design summary of the "DB · ROI Data" store drawn in the pipeline diagrams.
+Design summary of the "DB · ROI Data" store drawn in the pipeline diagrams
+(`design/diagrams/`).
 Authoritative rules live in
 `openspec/changes/define-pipeline-data-contracts/` (`pipeline-data-contracts`,
 `mask-geometry-contracts`, `morphotype-taxonomy-contracts`, and `design.md`);
-storage keys are summarized in `s3-structure.md`.
+storage keys are summarized in `design/S3-STRUCTURE.md`.
 
 ## Where the data lives
 
