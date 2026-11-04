@@ -12,6 +12,7 @@ from .catalogue import (
     CatalogueIdentity,
     Identifier,
     ProcessingProvenance,
+    ProducerKind,
     S3ObjectRef,
 )
 
@@ -129,6 +130,7 @@ class RoiRevisionInput(BaseModel):
     roi_class: RoiClass
     bbox: BoundingBox | None = None
     chip: S3ObjectRef | None = None
+    confidence: float | None = Field(default=None, ge=0, le=1)
     provenance: ProcessingProvenance
 
     @model_validator(mode="after")
@@ -138,6 +140,8 @@ class RoiRevisionInput(BaseModel):
                 raise ValueError("deleted ROI revisions cannot introduce geometry or a chip")
         elif self.bbox is None:
             raise ValueError("non-deleted ROI revisions require a bounding box")
+        if self.confidence is not None and self.provenance.producer_kind is ProducerKind.HUMAN:
+            raise ValueError("human ROI revisions cannot carry a detection confidence")
         return self
 
 

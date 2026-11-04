@@ -24,7 +24,7 @@
 ## 4. Catalogue and Improv integration
 
 - [ ] 4.1 Implement append-only catalogue writers and readers for ROI state, mask state, object associations, canonical-object selections, and lineage edges; verify current state resolves from the highest applicable mark without mutating prior rows.
-- [ ] 4.2 Register Improv image, provenance, and index tables for pipeline products and query projections; verify a round trip preserves full provenance payloads, registered `site`/`ssid`/`ffid` identifiers, and indexed fields.
+- [ ] 4.2 Register Improv image, provenance, and index tables for pipeline products and query projections, with `record_type` on provenance rows and one index table per record type (`roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`, `morphotype_denticle`, `object_association`); verify a round trip preserves full provenance payloads, `record_type`, registered `site`/`ssid`/`ffid` identifiers, and indexed fields.
 - [ ] 4.3 Implement full-checksum collision detection for abbreviated mask-hash S3 paths; verify a conflicting eight-character prefix cannot silently overwrite a different mask.
 
 ## 4a. Mask geometry

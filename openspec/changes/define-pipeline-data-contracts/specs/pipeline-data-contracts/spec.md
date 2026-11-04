@@ -174,6 +174,42 @@ lineage.
 - **THEN** the columnar store SHALL retain the original ROI state, the two new
   ROI states, and lineage records linking the split
 
+### Requirement: Provenance records carry a record type
+Every record in the append-only columnar provenance log SHALL carry a
+`record_type` naming its payload: `roi_state`, `mask_state`, `mask_features`,
+`morphotype_tooth`, `morphotype_denticle`, or `object_association`. The full
+typed payload SHALL be retained with it.
+
+#### Scenario: Provenance log is filtered by type
+- **WHEN** a reader requests every mask state of one `ffid` from the log
+- **THEN** it SHALL select rows by `record_type` = `mask_state` without
+  inspecting payload contents
+
+### Requirement: Index tables project one record type each
+The system SHALL project queryable fields into one index table per record
+type, named after it, plus the `mask_geometry` table. Each index table SHALL
+hold only its own record type, SHALL repeat `site`, `ssid`, and `ffid`, and
+SHALL include the record's revision and provenance columns. Index tables SHALL
+be append-only.
+
+#### Scenario: Tooth and denticle heads stay in separate tables
+- **WHEN** tooth and denticle morphotype records are indexed
+- **THEN** tooth head columns SHALL exist only in `morphotype_tooth` and
+  denticle head columns only in `morphotype_denticle`
+
+#### Scenario: Current ROI state is read from its index table
+- **WHEN** a reader needs the current state of an `roiid`
+- **THEN** it SHALL select the `roi_state` row with the highest `roi_mark`
+  for that `roiid`
+
+### Requirement: ROI states retain optional detection confidence
+An ROI state SHALL record the detector's confidence when one is supplied.
+Human-produced ROI states SHALL have no confidence.
+
+#### Scenario: Inferred ROI keeps detector confidence
+- **WHEN** a detected ROI with confidence `0.87` is committed
+- **THEN** its `roi_state` row SHALL hold `confidence` `0.87`
+
 ### Requirement: Imagery storage is partitioned by product type
 The system SHALL store imagery beneath top-level product-type prefixes
 followed by `{site}/`: `fullframe_fullres/`, `fullframe_labelstudio/`,

@@ -106,11 +106,16 @@ deletion is a new catalogue action with no new image product.
 ### Improv retains history and indexes query fields
 
 Improv's append-only provenance table stores typed pipeline payloads,
-configuration, checksums, and execution provenance. Image records represent
-fullframes and image-backed ROI products. Index tables project frequently
-queried ROI state, object associations, mask state, canonical-object
-selection, and morphology head winners. Feature dictionaries remain in
-provenance until their vocabulary stabilizes.
+configuration, checksums, and execution provenance, with a `record_type`
+column naming each payload kind. Image records represent fullframes and
+image-backed ROI products. One index table per record type (`roi_state`,
+`mask_state`, `mask_features`, `morphotype_tooth`, `morphotype_denticle`,
+`object_association`), plus the content-addressed `mask_geometry` table,
+projects queryable fields. A single wide table was rejected: the record
+families share only identity and provenance columns, and tooth and denticle
+heads are disjoint, so it would be mostly empty. Feature dictionaries remain
+in provenance until their vocabulary stabilizes. Table columns and writers
+are summarized in `design/ROI-DB.md`.
 
 ### SQL/OLTP owns reference and operational state
 

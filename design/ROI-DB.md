@@ -1,0 +1,148 @@
+# ROI Data DB
+
+Design summary of the "DB · ROI Data" store drawn in the pipeline diagrams.
+Authoritative rules live in
+`openspec/changes/define-pipeline-data-contracts/` (`pipeline-data-contracts`,
+`mask-geometry-contracts`, `morphotype-taxonomy-contracts`, and `design.md`);
+storage keys are summarized in `s3-structure.md`.
+
+## Where the data lives
+
+| Store | Holds | Authority for |
+|---|---|---|
+| SQL/OLTP (Improv-supported backend) | sites, samples, slide sections, instruments, imaging configurations, datasets, **fullframe (`ffid`) registrations**, ingest tasks, Label Studio dispatch/import ledger | reference and operational state |
+| Improv columnar store | append-only provenance log, image records, **index tables** below | ROI, mask, feature, morphotype, and object-association history |
+| S3 | fullframes, chips, mask products, heightmaps | binary assets only, addressed by ids, `roi_coords`, and `mask_hash` |
+
+SQL never overwrites scientific state; the columnar store never becomes the
+authority for registrations. Columnar rows repeat `site`, `ssid`, and `ffid` so
+scientific queries need no SQL join.
+
+## Improv: provenance log + index tables
+
+Improv's append-only **provenance table** stores every typed pipeline payload
+(the Pydantic record as written), its configuration, checksums, and execution
+provenance. Each row carries a **`record_type`** discriminator naming the
+payload kind (`roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`,
+`morphotype_denticle`, `object_association`), so the log can be filtered and
+replayed by type.
+
+Queryable fields are projected into one **index table per record type**. The
+table itself identifies the type, so index tables need no `record_type`
+column. Writers append; nothing is updated in place. Current state is the row
+with the highest applicable mark (`roi_mark`, `roi_mask_mark`) or, for
+records without their own mark, the latest row for the revision they target.
+
+Splitting by type keeps each table dense: the record families share only the
+common columns below, and tooth and denticle heads are disjoint column sets.
+
+## Auxiliary `ffid` table (fullframe registration)
+
+Every index row references an `ffid` registered in SQL before any scientific
+product is written (`site → sample → ssid → ffid`). The registration binds the
+`ffid` to its `ssid` and acquisition context. Until the SQL store exists, the
+interim catalogues `ffids.csv` / `ffids-keila.csv` play this role:
+
+| Column | Notes |
+|---|---|
+| `ffid`, `ssid`, `site` | identity; `ffid` = `{ssid}_{zoom}` |
+| `sample`, `Nof` | slide-section parts of the `ssid` |
+| `site_type`, `site_number`, `internal_id`, `core_hole`, `core_type`, `core_section_half`, `core_topbottom_depth` | sample parts, separately filterable |
+| `slide_id`, `zoom` | acquisition metadata (not part of any id except `zoom`) |
+| `ff_original_file` | legacy filename and tokens |
+| `ff_path`, `heightmap_path` | S3 keys of `fullframe_fullres` / `fullframe_heightmaps` |
+| instrument, `acquired_at`, `pixel_size_um` | from `FullframeIngestRequest`; SQL registration fields |
+
+## Common columns (every index table)
+
+| Group | Columns |
+|---|---|
+| Identity | `site`, `ssid`, `ffid`, `roiid`, `objid` (as applicable) |
+| Revision | `revision_id`, `parent_revision_id`, `action` (`inferred`, `accepted`, `corrected`, `created`, `deleted`, `split`, `merged`) |
+| Provenance | `producer_kind` (`inference`, `human`, `system`), `producer_id`, `recorded_at`, `model_id`, `inference_parameter_hash`, `prefect_flow_run_id`, `prefect_task_run_id` |
+
+## Index tables
+
+### `roi_state`
+Writers: **Process A** detection (inference) and ROI review import (human).
+Schema: `RoiRevisionInput` → `RoiCatalogueRecord`.
+
+| Columns | Notes |
+|---|---|
+| `roi_mark` | orders states of one `roiid` |
+| `roi_class` | `tooth`, `denticle`, `fragment`, `other` |
+| `x1`, `y1`, `x2`, `y2` | fullframe pixels, top-left inclusive, bottom-right exclusive; null when deleted |
+| `chip` | `roi_staging/.../{roi_coords}/chip.png`; reused on class-only edits, new on box edits |
+| `confidence` | detection confidence when included; null for human states |
+
+### `mask_geometry`
+Writer: **Process B1** (inference and mask review import), insert-if-absent.
+Content-addressed; one row per distinct mask; no provenance (that lives on
+`mask_state`). See `mask-geometry-contracts`.
+
+| Columns | Notes |
+|---|---|
+| `mask_sha256` | key; SHA-256 of `coco_rle:v1\|{ffid}\|{mx1}\|{my1}\|{mx2}\|{my2}\|{rle}` |
+| `mask_hash` | first 8 hex; used in `mask-{mask_hash}/` staging keys |
+| `site`, `ssid`, `ffid` | denormalized identity |
+| `mx1`, `my1`, `mx2`, `my2` | tight box in fullframe pixels |
+| `area_px` | set-pixel count |
+| `encoding` | `coco_rle:v1` |
+| `rle` | compressed COCO RLE string, zstd-compressed string column |
+
+### `mask_state`
+Writers: **Process B1** mask inference and mask review import.
+Schemas: `MaskInferenceResult` / `MaskCandidate`, `MaskRevisionInput` / `MaskProduct`.
+
+| Columns | Notes |
+|---|---|
+| `roi_mask_mark` | orders accepted mask states of one ROI |
+| `mask_sha256` | reference to `mask_geometry`; geometry is never copied |
+| `roi_revision_id`, `roi_mark` | ROI state the mask was made for |
+| review status, source | inferred / verified, model / human |
+| `confidence` | inference only |
+| staged product keys | `mask.png`, `masked.png`, `heightmap_masked.npy`, `heightmap.npy` under `mask-{mask_hash}/` |
+
+A reviewer accepting an unchanged mask appends a `mask_state` row pointing at
+the existing `mask_sha256`; no geometry is duplicated.
+
+### `mask_features`
+Writer: **Process B1** feature extraction. Schema: `FeatureExtractionResult`.
+
+| Columns | Notes |
+|---|---|
+| `mask_revision_id`, `mask_sha256` | mask state and geometry the features were derived from |
+| `features` | open dictionary; kept in the provenance payload until the feature vocabulary settles, then projected into stable columns |
+
+### `morphotype_tooth` and `morphotype_denticle`
+Writers: **Process B2** classification (inference) and morphotype review
+import (human). Schemas: `MorphotypeInferenceResult`, `HumanMorphotypeAnnotation`.
+
+| Columns | Notes |
+|---|---|
+| `roi_revision_id`, `roi_mark` | ROI state classified |
+| `taxonomy_version` | version of the tooth or denticle taxonomy module |
+| `{taxon}_{head}`, `{taxon}_{head}_conf` | one pair per head, e.g. `tooth_Z1`, `tooth_Z1_conf`; `_conf` null for human rows |
+| `parent_morphotype_revision_id` | inference seed of a human revision |
+| `full_inference` | full output JSON (inference only) |
+| `embedding`, `embedding_model_id`, `embedding_dtype` | pre-classification embedding (inference only) |
+
+### `object_association`
+Writer: not yet assigned to a process (ROI review import for multi-object
+ROIs and splits; later cross-image object matching).
+
+| Columns | Notes |
+|---|---|
+| `roiid`, `objid` | association; usually one-to-one, exceptionally several `objid` per ROI |
+| canonical flag | marks the canonical ROI for an object |
+| lineage links | predecessor/successor ROIs for splits and merges |
+
+## Open items
+
+- `MaskProduct` references `masked_heightmap` but not the unmasked ROI
+  heightmap array.
+- `object_association` has no owning process or schema yet.
+- `mask_features` columns stay inside the provenance payload until the
+  feature vocabulary is settled.
+- `MorphotypeTarget` references a mask by S3 key; it could reference
+  `mask_sha256` instead.

@@ -49,7 +49,7 @@ class MaskCandidate(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     objid: Identifier
-    mask_png: S3ObjectRef
+    mask_sha256: Checksum
     confidence: float | None = Field(default=None, ge=0, le=1)
 
 
@@ -77,11 +77,15 @@ class MaskProduct(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     objid: Identifier
-    mask_hash: MaskHash
-    mask_checksum_sha256: Checksum
+    mask_sha256: Checksum
     mask: S3ObjectRef
     masked_image: S3ObjectRef
     masked_heightmap: S3ObjectRef
+
+    @property
+    def mask_hash(self) -> MaskHash:
+        """The eight-character prefix used in staging product keys."""
+        return self.mask_sha256[:8]
 
 
 class MaskRevisionInput(BaseModel):
@@ -104,7 +108,7 @@ class FeatureExtractionResult(BaseModel):
 
     identity: CatalogueIdentity
     mask_revision_id: Identifier
-    mask_hash: MaskHash
+    mask_sha256: Checksum
     features: dict[str, Any]
     provenance: ProcessingProvenance
 

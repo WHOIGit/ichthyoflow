@@ -15,7 +15,7 @@ from ichthyoflow.schemas.ingestion import (
     RoiClass,
     RoiRevisionInput,
 )
-from ichthyoflow.schemas.masks_features import MaskTarget
+from ichthyoflow.schemas.masks_features import MaskCandidate, MaskProduct, MaskTarget
 from ichthyoflow.schemas.morphotype import MorphotypeTarget
 from ichthyoflow.schemas.morphotype import (
     HeadPrediction,
@@ -125,3 +125,54 @@ def test_morphotype_inference_and_human_revision_preserve_lineage() -> None:
     )
 
     assert human.parent_morphotype_revision_id == inference.morphotype_revision_id
+
+
+def roi_revision(**overrides) -> RoiRevisionInput:
+    fields = dict(
+        identity=identity(),
+        roi_mark=0,
+        roi_revision_id="roi_revision_1",
+        action="inferred",
+        roi_class=RoiClass.TOOTH,
+        bbox=BoundingBox(x1=1, y1=2, x2=11, y2=22),
+        provenance=provenance(),
+    )
+    return RoiRevisionInput(**(fields | overrides))
+
+
+def test_roi_revision_records_optional_detection_confidence() -> None:
+    assert roi_revision().confidence is None
+    assert roi_revision(confidence=0.87).confidence == 0.87
+    with pytest.raises(ValidationError):
+        roi_revision(confidence=1.5)
+
+
+def test_human_roi_revision_rejects_confidence() -> None:
+    human = ProcessingProvenance(
+        producer_kind=ProducerKind.HUMAN,
+        producer_id="reviewer_42",
+        revision_id="roi_human_1",
+        recorded_at=datetime(2026, 10, 7, tzinfo=UTC),
+    )
+    assert roi_revision(provenance=human).confidence is None
+    with pytest.raises(ValidationError):
+        roi_revision(provenance=human, confidence=0.5)
+
+
+MASK_SHA256 = "a1b2c3d4" + "0" * 56
+
+
+def test_mask_records_reference_geometry_by_sha256() -> None:
+    candidate = MaskCandidate(objid=identity().objid, mask_sha256=MASK_SHA256)
+    product = MaskProduct(
+        objid=identity().objid,
+        mask_sha256=MASK_SHA256,
+        mask=object_ref("roi_staging/mask.png"),
+        masked_image=object_ref("roi_staging/masked.png"),
+        masked_heightmap=object_ref("roi_staging/heightmap_masked.npy"),
+    )
+
+    assert candidate.mask_sha256 == product.mask_sha256
+    assert product.mask_hash == "a1b2c3d4"
+    with pytest.raises(ValidationError):
+        MaskCandidate(objid=identity().objid, mask_sha256="a1b2c3d4")
