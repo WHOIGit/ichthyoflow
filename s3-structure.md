@@ -1,0 +1,159 @@
+# ichthyolith_imagery storage structure
+
+Authoritative rules: `openspec/changes/define-pipeline-data-contracts/specs/pipeline-data-contracts/spec.md`.
+This file is the quick human-readable map. Live copy: `/srv/paleofishes/ichthyolith_imagery/`
+(VM `dove`, NFS) = VAST `paleofishes/ichthyolith_imagery/`.
+
+## Identifiers
+
+`site  = {site_type}-{site_number}`
+  - eg: `IODP-U1553`, `ODP-886`, `DSDP-386`
+  - specials: `TN449-3GC`, `Methods-2026`
+
+`sample = {core_hole}_{core_type}_{core_section_half}_{core_topbottom_depth}`
+  - eg: `C_7H_5W_65-68cm` 
+  - alternate form: `core_hole` omitted when unknown, eg. `3H_4W_45-48cm`
+
+`internal_id` is a per-site serial (3 digit, zero padded), eg: `002`
+  - sometimes with a `L` or `M` prefix, eg `L001`, `M001` 
+  - sometimes with a `-1` or `-2` suffix, eg: `016-1`, `016-2`
+
+`ssid  = {internal_id}__{site}__{sample}__{Nof}`
+  - slide-section id: the part of a slide filled by a sample (or part of a sample)
+  - eg: `105__ODP-886__C_7H_5W_65-68cm__N2of3`     
+  - `N-of-` is ordinal per sample, overflowing hole to hole
+  - note: non-drilling sites may forego having an internal_id, eg: `TN449-3GC__104-106cm__N1of1`
+
+`ffid  = {ssid}_{zoom}`
+  - one image of a slide section; `zoom = Z###`
+  - eg: `105__ODP-886__C_7H_5W_65-68cm__N2of3_Z200`
+  
+`roiid = {ffid}__roi{n:05}`
+  - region within an ffid image
+ 
+`objid = {ssid}__obj{n:05}`
+  - physical fossil identifier
+  - the numerical values of `obj{n:05}` and `roi{n:05}` match for a given item
+
+`slide_id`s (e.g. `NP073`) were formerly part of some filename and filepath conventions, 
+but now is recorded as database metadata only, and not part of any id. 
+Legacy filename tokens (_picked, _na, ...) are similarly relegated to database metadata,
+stored under the `ff_original_file` column.
+
+`roi_coords` is a representation of a roi's (`x1`,`y1`,`x2`,`y2`) bbox coordinates as 4-digit hexes,
+  - eg: (`9814`, `960`, `10197`, `1288`) -> (`0x2656`, `0x03c0`, `0x27d5`, `0x0508`) -> `"265603c027d50508"`
+  - x1/y1 inclusive, x2/y2 exclusive
+  - used in `roi_staging` to identify different bbox "cuts" of a roi object
+
+`mask_hash` is the first 8 hex of SHA-256 of `mask.png` bytes 
+  - the full digest is kept in catalogue
+  - used in `roi_staging` to identify different mask variations of a roi object
+
+
+## Layout
+
+Every key contains the `ffid` it derives from. 
+
+Fullframe products are flat under `{site}/`; 
+
+ROI products are flat under `{site}/{ssid}/`; 
+roi <-> objid association is a catalogue record).
+
+```
+# Fullframe products
+fullframe_fullres/{site}/{ffid}.png                       authoritative fullframe
+fullframe_heightmaps/{site}/{ffid}.heightmap.npz          float32 array "heightmap", -1 = no data
+fullframe_labelstudio/{site}/{ffid}.labelstudio.webp      1/2 size, Lanczos, WebP q90
+fullframe_annotated/{site}/{ffid}.annotated.jpg           1/4 size, Lanczos, JPEG q90 4:4:4,
+                                                          ROI boxes + roi-number+class labels ("001-T") annotations
+                                                          Regenerated when roi_chips and labels are re-evaluated
+fullframe_zarr/                                           RESERVED for future development 
+                                                          (chunked image+heightmap multiscale arrays)
+
+# Canonical ROI products
+roi_chips/{site}/{ssid}/{roiid}.chip.png                  canonical ROI products
+roi_masks/{site}/{ssid}/{roiid}.mask.png
+roi_masked/{site}/{ssid}/{roiid}.masked.png
+roi_heightmap_masked/{site}/{ssid}/{roiid}.heightmap_masked.png
+roi_heightmap_arrays/{site}/{ssid}/{roiid}.heightmap.npy
+
+# ephemeral ROI-product staging area
+roi_staging/{site}/{ffid}/roi{n:05}/{roi_coords}/         
+    chip.png
+    mask-{mask_hash}/
+        mask.png
+        masked.png
+        heightmap_masked.png
+        heightmap.npy
+
+# Frozen Assets
+dataset_exports/{dataset_name}/         frozen copies + manifest (source key, SHA-256);
+                                        not group-writable once finalized
+```
+
+Example (one ROI):
+  - `fullframe_fullres/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200.png`
+  - `roi_chips/TN449-3GC/TN449-3GC__104-106cm__N1of1/TN449-3GC__104-106cm__N1of1_Z200__roi00001.chip.png`
+  - `roi_masked/TN449-3GC/TN449-3GC__104-106cm__N1of1/TN449-3GC__104-106cm__N1of1_Z200__roi00001.masked.png`
+  - `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/chip.png`
+  - `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/mask-a1b2c3d4/masked.png`
+
+
+## Catalogues
+Before real implementation of a real append-only provenance-focused database, 
+imagery entries catalogued with fullframe and roi CSVs.
+
+`ffids.csv`, `ffids-keila.csv`
+ - site 
+ - sample 
+ - Nof 
+ - ssid
+ - ffid 
+ - ff_original_file 
+ - ff_path 
+ - heightmap_path
+ - site_type 
+ - site_number 
+ - internal_id 
+ - core_hole 
+ - core_type
+ - core_section_half
+ - core_topbottom_depth
+ - slide_id
+ - zoom
+
+`rois.csv`, `rois-keila.csv`
+  - ...
+  - objid
+  - roiid 
+  - roi_path
+  - x1, y1, x2, y2 
+  - class_label
+
+
+## NOTES
+
+NOTE 1: heightmaps
+    Keyence height exports are float32 values in thousandths, measured on a ~half-resolution grid
+    and 2x linearly upsampled. The valid block is 4k+1 rows/cols at the top-left; the bottom 1-4
+    rows and right 1-4 cols are -1 (margin = ((size - 2) mod 4) + 1). Heightmap and image are
+    normally the same pixel size, but undesired anomalies do occur.
+    Details: SCRATCH/heightmap-analysis/README.md
+
+NOTE 2: image versions
+    Multiple images of one slide section coexist under the same {site}/, distinguished by ffid
+    (e.g. Z150 and Z200). Same slide imaged on different instruments (e.g. DSDP-596 Yale Hull
+    lab vs Harvard Keyence) shares the ssid; how their ffids differ beyond zoom is still open
+    (see SCRATCH/ichthyolith_imagery_migration_v2/needs_review_latex.pdf).
+    Later/one-day: good exercise for obj matching and for finding missing teeth after
+    cross-country travel.
+
+NOTE 3: physical slides
+    A physical slide may hold multiple samples and images. 
+    We don't track slides here (though slide_id is sometimes stored in the catalogue as a column entry). 
+    For a given sample we do track "slide sections", e.g. N1of2, N2of2 when the sample uses two holes of a slide. 
+    Another sample on the same slide may be N1of1 without conflict because its sample differs.
+
+NOTE 4: not yet defined
+    - One-off high-resolution object scans (formerly special/{objid}/highres.png) have no key yet.
+    - Re-imagings of a slide-section at a same zoom-level currently cannot be identified

@@ -10,14 +10,14 @@ flowchart TB
 
     %% Data Sources %%
     INPUT[/Fullframe TIFF Imagery and CSV Heightmap/]
-    
+
     DB_ROIS[("DB · ROI Data")]
-    S3_ROI_CHIP[("S3 · ROIs")]
-    S3_FULLFRAME[("S3 · Fullframes")]
+    S3_ROI_CHIP[("S3 · roi_staging + roi_chips")]
+    S3_FULLFRAME[("S3 · fullframe_*")]
 
     DB_ROIS2[("DB · ROI Data")]
-    S3_ROI_CHIP2[("S3 · ROIs")]
-    
+    S3_ROI_CHIP2[("S3 · roi_staging + roi_masks / roi_masked / roi_heightmap_*")]
+
     %% Processes %%
     PROCESS_INJESTION[Ingestion and Object Detection]
 
@@ -26,13 +26,15 @@ flowchart TB
 
     %% Ingestion %%
     INPUT --> PROCESS_INJESTION
-    PROCESS_INJESTION --> |"Chip Revisions:
-                            - Model
-                            - Verified"|S3_ROI_CHIP
-    PROCESS_INJESTION --> |"- Fullres PNG
-                            - 3D NPY
-                            - Labelstudio
-                            - ZARR"|S3_FULLFRAME
+    PROCESS_INJESTION --> |"Chips:
+                            - Staged (model + verified)
+                            - Canonical"|S3_ROI_CHIP
+    PROCESS_INJESTION --> |"Fullframes:
+                            - fullres PNG
+                            - heightmap NPZ
+                            - labelstudio ½ WEBP
+                            - annotated ¼ JPG
+                            - ZARR (reserved)"|S3_FULLFRAME
     PROCESS_INJESTION --> |"Bounding Boxes
                             Classes
                             + Provenance"|DB_ROIS
@@ -41,7 +43,8 @@ flowchart TB
     S3_ROI_CHIP --o |"Chip"|PROCESS_MASKS
     S3_FULLFRAME --o |"Heightmap"|PROCESS_MASKS
     PROCESS_MASKS --> |"Features<br>+ Provenance"|DB_ROIS2
-    PROCESS_MASKS --> |"Mask, Masked, 3D-Mask"|S3_ROI_CHIP2
+    PROCESS_MASKS --> |"Mask, Masked,
+                         Masked Heightmap PNG + NPY"|S3_ROI_CHIP2
 
     %% Classification Process %%
     S3_ROI_CHIP --o |Chip|PROCESS_CLASSIFICATION

@@ -177,9 +177,9 @@ lineage.
 ### Requirement: Imagery storage is partitioned by product type
 The system SHALL store imagery beneath top-level product-type prefixes
 followed by `{site}/`: `fullframe_fullres/`, `fullframe_labelstudio/`,
-`fullframe_annotated/`, `fullframe_heightmaps/`, `roi_chips/`, `roi_masks/`, `roi_masked/`,
-`roi_heightmap_masked/`, `roi_heightmap_arrays/`, and `roi_staging/`. Product
-file names outside `roi_staging/` SHALL begin with their `ffid` or `roiid`.
+`fullframe_annotated/`, `fullframe_heightmaps/`, `roi_chips/`, `roi_masks/`,
+`roi_masked/`, `roi_heightmap_masked/`, `roi_heightmap_arrays/`, and
+`roi_staging/`. Every product key SHALL contain the `ffid` it derives from.
 The `fullframe_zarr/` prefix is reserved and not defined by this change.
 
 #### Scenario: Products of one ROI are found by type
@@ -187,13 +187,20 @@ The `fullframe_zarr/` prefix is reserved and not defined by this change.
 - **THEN** it SHALL derive each key from the product-type prefix, `site`,
   `ssid`, and `roiid` without listing any directory
 
+#### Scenario: Every product key carries its FFID
+- **WHEN** a canonical chip and a staged chip exist for one ROI
+- **THEN** the canonical file name SHALL begin with the `roiid`, which
+  begins with the `ffid`
+- **AND** the staged chip key SHALL have the `ffid` as the directory after
+  `roi_staging/{site}/`
+
 ### Requirement: Fullframe keys are flat beneath the site
 The system SHALL store fullframe products directly beneath
 `{fullframe prefix}/{site}/` without an `ssid` directory. The full-resolution
 key SHALL be `fullframe_fullres/{site}/{ffid}.png`, the Label Studio
 rendition key SHALL be `fullframe_labelstudio/{site}/{ffid}.labelstudio.webp`,
 and the heightmap key SHALL be
-`fullframe_heightmaps/{site}/{ffid}.heightmap.npy`. Multiple image versions
+`fullframe_heightmaps/{site}/{ffid}.heightmap.npz`. Multiple image versions
 of one slide section SHALL coexist beneath the same site directory,
 distinguished by their `ffid`.
 
@@ -202,14 +209,56 @@ distinguished by their `ffid`.
 - **THEN** both full-resolution images SHALL be stored in
   `fullframe_fullres/{site}/` under their distinct `ffid` file names
 
+### Requirement: Fullframe heightmaps are lossless float32 NPZ
+The system SHALL store each fullframe heightmap as a compressed NPZ holding
+one 2-D float32 array named `heightmap`, bit-identical to the instrument's
+height export, with `-1` marking pixels without data. A fullframe without
+height data SHALL have no heightmap key. The heightmap grid SHALL NOT be
+assumed to match the fullframe pixel grid; consumers SHALL compare shapes.
+
+#### Scenario: Heightmap round-trips exactly
+- **WHEN** a Keyence height export is packaged and reloaded
+- **THEN** every `heightmap` value SHALL equal the source float32 bit for bit
+
+#### Scenario: Heightmap grid differs from its fullframe
+- **WHEN** `TN449-3GC__4-6cm__N1of2_Z200` has a 11250 x 11652 fullframe and a
+  22501 x 23304 heightmap
+- **THEN** both SHALL be stored unchanged under the same `ffid`
+
+#### Scenario: Fullframe without height data
+- **WHEN** a fullframe was acquired without a height export
+- **THEN** `fullframe_heightmaps/{site}/` SHALL hold no key for its `ffid`
+
+### Requirement: Label Studio fullframes are half-resolution WebP
+The system SHALL render each Label Studio fullframe from the full-resolution
+image at half its width and height, rounded down, using Lanczos resampling,
+and SHALL encode it as lossy WebP at quality 90.
+
+#### Scenario: Label Studio rendition halves the fullframe
+- **WHEN** a 19990 x 18242 fullframe is rendered for Label Studio
+- **THEN** its `.labelstudio.webp` SHALL be 9995 x 9121 pixels
+
 ### Requirement: Annotated fullframes are derived review renditions
 The system SHALL store annotated fullframes at
-`fullframe_annotated/{site}/{ffid}.annotated.jpg`, downscaled from the
-full-resolution image by a recorded factor. Each ROI SHALL be drawn as a
-bounding box coloured by class and labelled `{n:03}-{class_letter}`, where
-`class_letter` is `D` (denticle), `T` (tooth), `F` (fragment), or `O` (other). Annotated
-fullframes SHALL be regenerable from the catalogue and SHALL NOT be an
-authority for ROI state.
+`fullframe_annotated/{site}/{ffid}.annotated.jpg`, rendered from the
+full-resolution image at one quarter of its width and height, rounded down,
+using Lanczos resampling, and encoded as JPEG at quality 90 without chroma
+subsampling. ROI boxes SHALL be scaled to the rendition and drawn after
+resampling. Annotated fullframes SHALL be regenerable from the catalogue and
+SHALL NOT be an authority for ROI state.
+
+#### Scenario: Annotated rendition quarters the fullframe
+- **WHEN** a 21106 x 19799 fullframe is annotated
+- **THEN** its `.annotated.jpg` SHALL be 5276 x 4949 pixels
+- **AND** each ROI box SHALL be drawn at one quarter of its catalogue
+  coordinates
+
+### Requirement: Annotated ROI boxes use fixed class styling
+Each ROI SHALL be drawn as a 2-pixel box in its class colour: lime for tooth,
+cyan for denticle, orange for fragment, and magenta for other. It SHALL be
+labelled `{n:03}-{class_letter}` above its top-left corner, outside the box,
+in 16-point class-coloured text on a translucent dark background, where
+`class_letter` is `T`, `D`, `F`, or `O` respectively.
 
 #### Scenario: First ROI is labelled with number and class
 - **WHEN** ROI number 1 of an FFID is a denticle
@@ -264,7 +313,7 @@ The system SHALL encode an ROI crop as `roi_coords`, a concatenation of four
 zero-padded four-digit hexadecimal coordinate values in `x1`, `y1`, `x2`,
 `y2` order. Coordinates SHALL use top-left-inclusive and
 bottom-right-exclusive pixels. Working ROI states SHALL be stored beneath
-`roi_staging/{site}/{sample}__{Nof}_{zoom}/roi{n:05}/{roi_coords}/`, and the
+`roi_staging/{site}/{ffid}/roi{n:05}/{roi_coords}/`, and the
 staging chip key SHALL be that directory followed by `chip.png`.
 
 #### Scenario: Equivalent crop resolves to one staging key
@@ -275,30 +324,26 @@ staging chip key SHALL be that directory followed by `chip.png`.
 - **WHEN** ROI `TN449-3GC__104-106cm__N1of1_Z200__roi00001` has bounding box
   `(9814, 960, 10197, 1288)`
 - **THEN** its staging chip key SHALL be
-  `roi_staging/TN449-3GC/104-106cm__N1of1_Z200/roi00001/265603c027d50508/chip.png`
-
-### Requirement: Staging directories are unique within a site
-The `{sample}__{Nof}_{zoom}` staging segment omits `internal_id`, so
-fullframe registration SHALL reject an `ffid` whose staging segment collides
-with that of another registered `ffid` of the same site.
-
-#### Scenario: Colliding staging segment is rejected
-- **WHEN** two FFIDs of one site differ only in `internal_id`
-- **THEN** registration of the second FFID SHALL fail
+  `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/chip.png`
 
 ### Requirement: Mask products are content-addressed
 The system SHALL derive `mask_hash` from the PNG mask bytes using a SHA-256
 digest truncated to eight hexadecimal characters. Staged mask products SHALL
-be stored beneath
-`roi_staging/{site}/{sample}__{Nof}_{zoom}/roi{n:05}/{roi_coords}/{mask_hash}/`
-as `mask.png` and its derivatives (`masked.png`, `heightmap_masked.png`,
+be stored in a `mask-{mask_hash}/` directory beneath the ROI's staging crop
+directory as `mask.png` and its derivatives (`masked.png`, `heightmap_masked.png`,
 `heightmap.npy`). The catalogue SHALL retain the full SHA-256 checksum for
 collision detection.
 
 #### Scenario: Distinct masks receive distinct product locations
 - **WHEN** two masks have different PNG bytes for the same ROI crop
 - **THEN** the system SHALL write their products beneath different
-  `mask_hash` directories
+  `mask-{mask_hash}` directories
+
+#### Scenario: Mask key extends the staging chip directory
+- **WHEN** a mask with `mask_hash` `a1b2c3d4` is staged for the ROI crop at
+  `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/`
+- **THEN** its key SHALL be
+  `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/mask-a1b2c3d4/mask.png`
 
 ### Requirement: Catalogue history is append-only and marked
 The system SHALL retain every ROI and mask state as an append-only catalogue

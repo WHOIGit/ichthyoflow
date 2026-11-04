@@ -1,15 +1,14 @@
 flowchart TB
 
     %% Data Sources %%
-    S3_ROI_CHIP[("S3 · ROIs
-                 {site} / {ffid} / revisions
-                 <br>ROI Chip
-                 {roiid}/{revision_id}/chip.png")]
+    S3_ROI_CHIP[("S3 · roi_staging
+                 / {site} / {ffid} / roi{n:05} /
+                 <br>ROI Chip (Staged)
+                 {roi_coords} / chip.png")]
 
-    S3_HMAP[("S3 · FULLFRAMES
-             {site} / {ffid} /
-             <br>Fullres Heightmap
-             {ffid}.npy")]
+    S3_HMAP[("S3 · fullframe_heightmaps
+             / {site} /
+             {ffid}.heightmap.npz")]
 
     DB_ROIS[("DB · ROI Data")]
 
@@ -28,48 +27,54 @@ flowchart TB
     CREATE_MASK_PRODUCTS["Create mask products:
                       <br>- 1-bit mask PNG
                           - Masked ROI image
+                          - Masked heightmap PNG
                           - Masked heightmap array"]
 
 
     TUNE_MASK_INFERENCE --o MASK_MODEL_INFERENCE
     JOB_KICKOFF ---> MASK_MODEL_INFERENCE
-    S3_ROI_CHIP --o |"Chip (Revision)"|MASK_MODEL_INFERENCE
+    S3_ROI_CHIP --o |"Chip (Staged)"|MASK_MODEL_INFERENCE
 
     MASK_MODEL_INFERENCE --> MASK_INFERENCE_RESULTS
     MASK_INFERENCE_RESULTS --> CHOICE_MASK_VERIFICATION
 
     CHOICE_MASK_VERIFICATION -.->|"Yes"| HUMAN_MASK_REVIEW_SELECTION
-    CHOICE_MASK_VERIFICATION -->|"No<br>[to Revisions]"| CREATE_MASK_PRODUCTS
+    CHOICE_MASK_VERIFICATION -->|"No<br>[to Staging]"| CREATE_MASK_PRODUCTS
 
     HUMAN_MASK_REVIEW_SELECTION --> |"Selected"|CREATE_LS_MASK_TASK
-    HUMAN_MASK_REVIEW_SELECTION --> |"Pass<br>[to Final]"|CREATE_MASK_PRODUCTS
+    HUMAN_MASK_REVIEW_SELECTION --> |"Pass<br>[to Canonical]"|CREATE_MASK_PRODUCTS
 
-    S3_ROI_CHIP --o |"Chip (Revision)"|CREATE_LS_MASK_TASK
-    CREATE_LS_MASK_TASK --> HUMAN_MASK_REVIEW --> |"[to Final]"|CREATE_MASK_PRODUCTS
+    S3_ROI_CHIP --o |"Chip (Staged)"|CREATE_LS_MASK_TASK
+    CREATE_LS_MASK_TASK --> HUMAN_MASK_REVIEW --> |"[to Canonical]"|CREATE_MASK_PRODUCTS
 
     S3_HMAP --o |"Heightmap Array"|CREATE_MASK_PRODUCTS
     DB_ROIS --o|"ROI/Object ID + BBox"| CREATE_MASK_PRODUCTS
 
 
     %% Save Mask Products %%
-    S3_MASK_REVISIONS[("S3 · ROIs
-                        {site} / {ffid} / revisions /
-                        <br>Mask Products (Revision)
-                        {roiid} / {revision_id} /")]
+    S3_MASK_REVISIONS[("S3 · roi_staging
+                        / {site} / {ffid} /
+                        roi{n:05} / {roi_coords} /
+                        mask-{mask_hash} / *")]
 
-    S3_MASK_FINAL[("S3 · ROIs (Human Access)
-                    {site} / {ffid} / final /
+    S3_MASK_FINAL[("S3 · roi_*
+    - roi_masks
+    - roi_masked
+    - roi_heightmap_masked
+    - roi_heightmap_arrays
 
-                    Mask Products (Final)
-                    {roiid} /")]
+    <br>/ {site} / {ssid} /
+    <br>{roiid}.{product}.{ext}")]
 
     CREATE_MASK_PRODUCTS --> |"mask.png
                                masked.png
+                               heightmap_masked.png
                                heightmap.npy"|S3_MASK_REVISIONS
-    CREATE_MASK_PRODUCTS -..->|"Human Accessible Copy
-                            <br>mask.png
-                                masked.png
-                                heightmap.npy"| S3_MASK_FINAL
+    CREATE_MASK_PRODUCTS -..->|"Canonical Copy
+                            <br>{roiid}.mask.png
+                                {roiid}.masked.png
+                                {roiid}.heightmap_masked.png
+                                {roiid}.heightmap.npy"| S3_MASK_FINAL
 
 
     %% Tabular Features %%

@@ -1,10 +1,9 @@
 flowchart TB
 
     %% Data Sources %%
-    S3_ROI_CHIP[("S3 · ROIs
-                 {site} / {ffid} / revisions
-                 <br>ROI Chip
-                 {roiid}/{revision_id}/chip.png")]
+    S3_ROI_CHIP[("S3 · roi_staging
+                 / {site} / {ffid} / roi{n:05} /
+                 {roi_coords} / chip.png")]
 
     DB_ROIS[("DB · ROI Data")]
 
@@ -23,7 +22,7 @@ flowchart TB
     JOB_KICKOFF ---> CHOICE_ROI_CLASS
 
     DB_ROIS --o|"ROI Class"| CHOICE_ROI_CLASS
-    S3_ROI_CHIP --o |"Chip (Revision)"|CHOICE_ROI_CLASS
+    S3_ROI_CHIP --o |"Chip (Staged)"|CHOICE_ROI_CLASS
 
     CHOICE_ROI_CLASS -->|"Denticle"| DENTICLE_MODEL_INFERENCE
     CHOICE_ROI_CLASS -->|"Tooth"| TOOTH_MODEL_INFERENCE
@@ -49,7 +48,7 @@ flowchart TB
     CHOICE_HUMANVERIFY -.-> |"Yes"|CREATE_LS_MORPHOTYPE_TASK
     CHOICE_HUMANVERIFY --x |"No"|HUMAN_VERIFICATION_DEFERED
 
-    S3_ROI_CHIP --o |"Chip (Revision)"|CREATE_LS_MORPHOTYPE_TASK
+    S3_ROI_CHIP --o |"Chip (Staged)"|CREATE_LS_MORPHOTYPE_TASK
     CREATE_LS_MORPHOTYPE_TASK --> HUMAN_MORPHOTYPE_REVIEW
 
 
