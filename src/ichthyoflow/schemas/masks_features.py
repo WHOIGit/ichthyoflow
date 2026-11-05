@@ -12,44 +12,53 @@ from .catalogue import (
     Checksum,
     Identifier,
     ProcessingProvenance,
+    RoiStateRef,
     S3ObjectRef,
 )
-from .ingestion import BoundingBox
 
 
 MaskHash = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{8}$")]
 
 
 class MaskTarget(BaseModel):
-    """A committed ROI state eligible for segmentation."""
+    """A committed ROI state eligible for segmentation, by catalogue recipe."""
 
     model_config = ConfigDict(frozen=True)
 
-    identity: CatalogueIdentity
-    roi_revision_id: Identifier
-    roi_mark: int = Field(ge=0)
-    bbox: BoundingBox
-    chip: S3ObjectRef
-    fullframe_heightmap: S3ObjectRef
+    roi: RoiStateRef
 
 
 class MaskSegmentationRequest(BaseModel):
-    """Flow/task input for a single-ROI segmentation run."""
+    """Flow/task input for a single-ROI segmentation run.
+
+    ``chip`` is the staged chip returned by the materialization step.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     target: MaskTarget
+    chip: S3ObjectRef
     model_id: Identifier
     inference_parameter_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
 
 
-class MaskCandidate(BaseModel):
-    """A provisional binary mask emitted by a segmentation task."""
+class ObjectMask(BaseModel):
+    """One object's mask, referenced by its catalogue geometry."""
 
     model_config = ConfigDict(frozen=True)
 
     objid: Identifier
     mask_sha256: Checksum
+
+    @property
+    def mask_hash(self) -> MaskHash:
+        """The eight-character prefix used in staging product keys."""
+        return self.mask_sha256[:8]
+
+
+class MaskCandidate(ObjectMask):
+    """A provisional binary mask emitted by a segmentation task."""
+
     confidence: float | None = Field(default=None, ge=0, le=1)
 
 
@@ -71,25 +80,8 @@ class MaskInferenceResult(BaseModel):
         return self
 
 
-class MaskProduct(BaseModel):
-    """Immutable mask and derived assets linked to one physical object."""
-
-    model_config = ConfigDict(frozen=True)
-
-    objid: Identifier
-    mask_sha256: Checksum
-    mask: S3ObjectRef
-    masked_image: S3ObjectRef
-    masked_heightmap: S3ObjectRef
-
-    @property
-    def mask_hash(self) -> MaskHash:
-        """The eight-character prefix used in staging product keys."""
-        return self.mask_sha256[:8]
-
-
 class MaskRevisionInput(BaseModel):
-    """Catalogue write contract for accepted mask products of one ROI."""
+    """Catalogue write contract for accepted masks of one ROI state."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -97,8 +89,24 @@ class MaskRevisionInput(BaseModel):
     roi_mask_mark: int = Field(ge=0)
     mask_revision_id: Identifier
     parent_mask_revision_id: Identifier | None = None
-    products: list[MaskProduct] = Field(min_length=1)
+    masks: list[ObjectMask] = Field(min_length=1)
     provenance: ProcessingProvenance
+
+
+class FeatureExtractionRequest(BaseModel):
+    """Flow/task input for features of one masked object.
+
+    ``masked`` and ``heightmap_masked`` are staged products returned by the
+    materialization step for ``target`` and ``mask``.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    target: MaskTarget
+    mask_revision_id: Identifier
+    mask: ObjectMask
+    masked: S3ObjectRef
+    heightmap_masked: S3ObjectRef | None = None
 
 
 class FeatureExtractionResult(BaseModel):

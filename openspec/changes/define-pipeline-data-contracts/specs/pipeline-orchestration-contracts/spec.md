@@ -19,6 +19,43 @@ heightmap arrays as transient orchestration results.
 - **THEN** downstream work SHALL be able to consume the persisted reference
   without requiring the prior task's in-memory result
 
+### Requirement: Targets reference ROI and mask inputs by catalogue recipe
+Segmentation, feature, and morphotype targets SHALL identify their inputs by
+catalogue recipe: the ROI state (`roiid`, `roi_mark`, box) and, where a mask
+is used, its `mask_sha256`. Targets SHALL NOT carry `roi_staging/` keys, and
+results SHALL record these recipe references as their inputs.
+
+#### Scenario: Morphotype result survives a staging wipe
+- **WHEN** `roi_staging/` is deleted after a morphotype inference
+- **THEN** the inference record SHALL still identify the exact ROI state and
+  mask it classified
+
+### Requirement: Pixel-reading tasks are preceded by materialization
+Before a task that reads ROI pixels, the workflow SHALL run a materialization
+step that checks `roi_staging/` for each required product, renders any missing
+product from its recipe, and passes the resulting S3 references to the task.
+
+#### Scenario: Missing chip is rendered before classification
+- **WHEN** a morphotype target's staged chip does not exist
+- **THEN** the materialization step SHALL render it and pass its S3 reference
+  to the classifier
+
+#### Scenario: Existing staged product is reused
+- **WHEN** a required staged product already exists
+- **THEN** the materialization step SHALL pass its existing S3 reference
+  without rendering it again
+
+### Requirement: Materialization is batched by fullframe
+The materialization step SHALL group missing products by `ffid` where
+possible, so each fullframe source is read once per batch. This SHALL apply to
+the full-resolution image and heightmap now and to chunked fullframe storage
+when it is defined.
+
+#### Scenario: Many chips from one fullframe
+- **WHEN** forty missing chips belong to one `ffid`
+- **THEN** the materialization step SHALL read that fullframe once to render
+  all forty
+
 ### Requirement: Ingestion persists inference before review
 The ingestion workflow SHALL create canonical fullframe products, persist an
 inference ROI revision, and then either commit it for downstream work or
@@ -37,8 +74,10 @@ mask states with their parent revision references where applicable.
 
 #### Scenario: Reviewer corrects a bounding box
 - **WHEN** a Label Studio export changes an inferred bounding box
-- **THEN** the import workflow SHALL append a human ROI state, create the
-  coordinate-addressed chip, and record the inference revision as its parent
+- **THEN** the import workflow SHALL append a human ROI state with the new
+  box and record the inference revision as its parent
+- **AND** its coordinate-addressed chip SHALL be materialized when first
+  needed
 
 ### Requirement: Review dispatches and imports are operational ledger records
 The system SHALL record each Label Studio review dispatch and imported export

@@ -5,6 +5,7 @@ from pydantic import ValidationError
 
 from ichthyoflow.schemas.catalogue import (
     CatalogueIdentity,
+    RoiStateRef,
     ProcessingProvenance,
     ProducerKind,
     S3ObjectRef,
@@ -15,8 +16,9 @@ from ichthyoflow.schemas.ingestion import (
     RoiClass,
     RoiRevisionInput,
 )
-from ichthyoflow.schemas.masks_features import MaskCandidate, MaskProduct, MaskTarget
-from ichthyoflow.schemas.morphotype import MorphotypeTarget
+from ichthyoflow.schemas.masks_features import MaskCandidate, MaskTarget, ObjectMask
+from ichthyoflow.schemas.morphotype import MorphotypeClassificationRequest, MorphotypeTarget
+from ichthyoflow.schemas.staging import MaterializeRequest, StagedProduct, StagingRecipe
 from ichthyoflow.schemas.morphotype import (
     HeadPrediction,
     HumanMorphotypeAnnotation,
@@ -52,35 +54,32 @@ def test_bounding_box_requires_positive_extent() -> None:
         BoundingBox(x1=10, y1=10, x2=10, y2=20)
 
 
-def test_mask_target_is_a_durable_task_boundary() -> None:
-    target = MaskTarget(
-        identity=identity(),
+def roi_state(ffid_identity: CatalogueIdentity | None = None) -> RoiStateRef:
+    return RoiStateRef(
+        identity=ffid_identity or identity(),
         roi_revision_id="roi_revision_1",
         roi_mark=0,
         bbox=BoundingBox(x1=1, y1=2, x2=11, y2=22),
-        chip=object_ref("rois/chip.png"),
-        fullframe_heightmap=object_ref("fullframes/heightmap.npy"),
     )
 
-    assert target.identity.roiid.endswith("0042")
+
+def test_mask_target_is_a_recipe_not_a_staging_key() -> None:
+    target = MaskTarget(roi=roi_state())
+
+    assert target.roi.identity.roiid.endswith("0042")
+    assert set(MaskTarget.model_fields) == {"roi"}
 
 
 def test_morphotype_target_rejects_non_morphotype_class() -> None:
     with pytest.raises(ValidationError):
-        MorphotypeTarget(
-            identity=identity(),
-            roi_revision_id="roi_revision_1",
-            roi_mark=0,
-            chip=object_ref("rois/chip.png"),
-            roi_class=RoiClass.FRAGMENT,
-        )
+        MorphotypeTarget(roi=roi_state(), roi_class=RoiClass.FRAGMENT)
 
 
 def test_fullframe_products_are_reference_only() -> None:
     products = FullframeProducts(
         ffid=identity().ffid,
         fullres_png=object_ref("fullframes/image.png"),
-        heightmap_npy=object_ref("fullframes/heightmap.npy"),
+        heightmap_npz=object_ref("fullframe_heightmaps/whoi/ffid.heightmap.npz"),
         labelstudio_webp=object_ref("fullframes/labelstudio.webp"),
         provenance=provenance(),
     )
@@ -88,14 +87,19 @@ def test_fullframe_products_are_reference_only() -> None:
     assert products.fullres_png.key.endswith("image.png")
 
 
-def test_morphotype_inference_and_human_revision_preserve_lineage() -> None:
-    target = MorphotypeTarget(
-        identity=identity(),
-        roi_revision_id="roi_revision_1",
-        roi_mark=0,
-        chip=object_ref("rois/chip.png"),
-        roi_class=RoiClass.TOOTH,
+def test_fullframe_without_height_data_has_no_heightmap() -> None:
+    products = FullframeProducts(
+        ffid=identity().ffid,
+        fullres_png=object_ref("fullframe_fullres/whoi/ffid.png"),
+        labelstudio_webp=object_ref("fullframe_labelstudio/whoi/ffid.labelstudio.webp"),
+        provenance=provenance(),
     )
+
+    assert products.heightmap_npz is None
+
+
+def test_morphotype_inference_and_human_revision_preserve_lineage() -> None:
+    target = MorphotypeTarget(roi=roi_state(), roi_class=RoiClass.TOOTH)
     inference = MorphotypeInferenceResult(
         target=target,
         morphotype_revision_id="morphology_inference_1",
@@ -163,16 +167,64 @@ MASK_SHA256 = "a1b2c3d4" + "0" * 56
 
 
 def test_mask_records_reference_geometry_by_sha256() -> None:
-    candidate = MaskCandidate(objid=identity().objid, mask_sha256=MASK_SHA256)
-    product = MaskProduct(
-        objid=identity().objid,
-        mask_sha256=MASK_SHA256,
-        mask=object_ref("roi_staging/mask.png"),
-        masked_image=object_ref("roi_staging/masked.png"),
-        masked_heightmap=object_ref("roi_staging/heightmap_masked.npy"),
-    )
+    candidate = MaskCandidate(objid=identity().objid, mask_sha256=MASK_SHA256, confidence=0.9)
+    accepted = ObjectMask(objid=identity().objid, mask_sha256=MASK_SHA256)
 
-    assert candidate.mask_sha256 == product.mask_sha256
-    assert product.mask_hash == "a1b2c3d4"
+    assert candidate.mask_sha256 == accepted.mask_sha256
+    assert accepted.mask_hash == "a1b2c3d4"
     with pytest.raises(ValidationError):
         MaskCandidate(objid=identity().objid, mask_sha256="a1b2c3d4")
+
+
+def test_morphotype_request_needs_masked_product_exactly_when_target_is_masked() -> None:
+    masked_target = MorphotypeTarget(
+        roi=roi_state(), roi_class=RoiClass.TOOTH, mask_sha256=MASK_SHA256
+    )
+    request = dict(
+        model_id="tooth_classifier_v1",
+        taxonomy_version="tooth_v1",
+        inference_parameter_hash="b" * 64,
+        chip=object_ref("roi_staging/chip.png"),
+    )
+
+    MorphotypeClassificationRequest(
+        target=masked_target, masked=object_ref("roi_staging/masked.png"), **request
+    )
+    with pytest.raises(ValidationError):
+        MorphotypeClassificationRequest(target=masked_target, **request)
+
+
+@pytest.mark.parametrize(
+    ("product", "mask_sha256"),
+    [(StagedProduct.MASKED, None), (StagedProduct.CHIP, MASK_SHA256)],
+)
+def test_staging_recipe_takes_a_mask_only_for_mask_products(
+    product: StagedProduct, mask_sha256: str | None
+) -> None:
+    with pytest.raises(ValidationError):
+        StagingRecipe(roi=roi_state(), product=product, mask_sha256=mask_sha256)
+
+
+def test_materialize_request_batches_by_ffid() -> None:
+    other = CatalogueIdentity(
+        site="whoi",
+        ssid="whoi_sample_N1of2",
+        ffid="whoi_sample_N1of2_Z150_v1",
+        roiid="whoi_sample_N1of2_Z150_v1_0007",
+        objid="whoi_sample_N1of2_0042",
+    )
+    request = MaterializeRequest(
+        recipes=[
+            StagingRecipe(roi=roi_state(), product=StagedProduct.CHIP),
+            StagingRecipe(roi=roi_state(other), product=StagedProduct.CHIP),
+            StagingRecipe(
+                roi=roi_state(), product=StagedProduct.MASKED, mask_sha256=MASK_SHA256
+            ),
+        ]
+    )
+
+    groups = request.by_ffid()
+    assert {ffid: len(recipes) for ffid, recipes in groups.items()} == {
+        identity().ffid: 2,
+        other.ffid: 1,
+    }

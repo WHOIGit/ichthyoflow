@@ -1,16 +1,19 @@
 """Validated contracts shared by all pipeline stages."""
 
 from .catalogue import (
+    BoundingBox,
+    CanonicalPublication,
     CatalogueAction,
     CatalogueIdentity,
     MarkedRevision,
     ProcessingProvenance,
     ProducerKind,
+    RecordType,
     RoiCatalogueRecord,
+    RoiStateRef,
     S3ObjectRef,
 )
 from .ingestion import (
-    BoundingBox,
     FullframeIngestRequest,
     FullframeProducts,
     RoiClass,
@@ -18,16 +21,27 @@ from .ingestion import (
     RoiDetectionResult,
 )
 from .masks_features import (
+    FeatureExtractionRequest,
     FeatureExtractionResult,
+    MaskCandidate,
     MaskInferenceResult,
     MaskRevisionInput,
     MaskSegmentationRequest,
+    MaskTarget,
+    ObjectMask,
 )
 from .morphotype import (
     HumanMorphotypeAnnotation,
     MorphotypeClassificationRequest,
     MorphotypeInferenceResult,
     MorphotypeTarget,
+)
+from .staging import (
+    MaterializedProduct,
+    MaterializeRequest,
+    MaterializeResult,
+    StagedProduct,
+    StagingRecipe,
 )
 
 __all__ = [
@@ -37,19 +51,31 @@ __all__ = [
     "ProcessingProvenance",
     "ProducerKind",
     "RoiCatalogueRecord",
+    "RoiStateRef",
+    "RecordType",
+    "CanonicalPublication",
     "S3ObjectRef",
     "BoundingBox",
+    "FeatureExtractionRequest",
     "FeatureExtractionResult",
     "FullframeIngestRequest",
     "FullframeProducts",
     "HumanMorphotypeAnnotation",
+    "MaskCandidate",
     "MaskInferenceResult",
     "MaskRevisionInput",
     "MaskSegmentationRequest",
+    "MaskTarget",
+    "MaterializedProduct",
+    "MaterializeRequest",
+    "MaterializeResult",
+    "ObjectMask",
     "MorphotypeClassificationRequest",
     "MorphotypeInferenceResult",
     "MorphotypeTarget",
     "RoiClass",
     "RoiDetectionRequest",
     "RoiDetectionResult",
+    "StagedProduct",
+    "StagingRecipe",
 ]

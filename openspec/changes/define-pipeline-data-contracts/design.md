@@ -48,21 +48,40 @@ This avoids an additional observation identifier while allowing reimaging and
 inseparable-object cases. Splitting an ROI into new ROI numbers remains the
 preferred correction when feasible.
 
-### S3 products use geometry and content addresses
+### S3 products are partitioned by product type
 
-Fullframes are stored beneath `fullframes/{site}/{ssid}/` and include their
-FFID in every filename, allowing image versions to coexist. Canonical object
-products are stored directly beneath `rois/{site}/{ssid}/{objid}/`, alongside
-the `revisions/` directory, so the path does not embed an additional
-`database/` segment. ROI chips are stored under
-`revisions/{roiid}/{roi_coords}/`, where `roi_coords` is a 16-character
-lossless hexadecimal encoding of `x1`, `y1`, `x2`, and `y2`.
+Every key starts with a product-type prefix, then `{site}/`, and every key
+contains the `ffid` it derives from (full layout in `design/S3-STRUCTURE.md`):
 
-The alternative of including a chronological mark in S3 paths was rejected:
-marks describe catalogue history, while coordinate keys describe the chip
-asset. Staged mask products use `mask-{mask_hash}/` beneath the crop, where
-`mask_hash` is an eight-character prefix of the mask geometry's SHA-256 (see
-below) and the full checksum remains in the catalogue.
+- Fullframe products are flat beneath the site:
+  `fullframe_fullres/{site}/{ffid}.png`,
+  `fullframe_heightmaps/{site}/{ffid}.heightmap.npz`,
+  `fullframe_labelstudio/{site}/{ffid}.labelstudio.webp`, and
+  `fullframe_annotated/{site}/{ffid}.annotated.jpg`. Image versions of one
+  slide section (e.g. `Z150`, `Z200`) coexist under distinct `ffid`s.
+  `fullframe_zarr/` is reserved for chunked image and heightmap arrays.
+- Canonical ROI products are flat beneath the slide section as
+  `{roiid}.{product}.{ext}` under `roi_chips/`, `roi_masks/`, `roi_masked/`,
+  `roi_heightmap_masked/`, and `roi_heightmap_arrays/`, each followed by
+  `{site}/{ssid}/`. The `objid` and the choice of canonical ROI are catalogue
+  records, not path segments.
+- Staged ROI products live in the `roi_staging/` cache at
+  `roi_staging/{site}/{ffid}/roi{n:05}/{roi_coords}/chip.png`, with mask
+  products beneath `mask-{mask_hash}/`. `roi_coords` is the 16-character
+  hexadecimal encoding of `x1`, `y1`, `x2`, and `y2`; `mask_hash` is the
+  eight-character prefix of the mask geometry's SHA-256, whose full value
+  stays in the catalogue.
+- `dataset_exports/{dataset_name}/` holds frozen copies with a manifest.
+
+Grouping by product type lets a reader derive any key from the prefix,
+`site`, `ssid` or `ffid`, and `roiid` without listing, and lets each product
+type carry its own lifecycle: the staging cache can be wiped while canonical
+products and fullframes stay. Earlier layouts that nested products under
+`fullframes/{site}/{ssid}/` and `rois/{site}/{ssid}/{objid}/` with a
+`revisions/` directory were replaced by this one; putting `objid` in paths
+was dropped because object association can change after review. Including a
+chronological mark in paths was rejected: marks describe catalogue history,
+while coordinate and mask keys describe the asset.
 
 ### Mask geometry lives in the catalogue as fullframe-anchored COCO RLE
 
@@ -99,9 +118,38 @@ no resampling is needed.
 
 Provenance revision IDs are stored in the catalogue, not in chip paths.
 `roi_mark` orders ROI states and `roi_mask_mark` orders accepted mask states.
-A class-only correction creates a new catalogue revision but keeps the prior
-chip reference. A changed bbox creates a new coordinate-addressed chip. A
-deletion is a new catalogue action with no new image product.
+A class-only correction creates a new catalogue revision with the same box, so
+it derives the same staged chip. A changed bbox derives a new
+coordinate-addressed chip. A deletion is a new catalogue action with no new
+image product.
+
+### Staged products are a cache of catalogue recipes
+
+Every staged ROI product is a fixed function of catalogue data: a chip of
+`(ffid, roi_coords)`, mask products of `(ffid, roi_coords, mask_sha256)`, and
+heightmap arrays of the fullframe heightmap over the same crop. The staging
+key `roi_staging/{site}/{ffid}/roi{n:05}/{roi_coords}/mask-{mask_hash}/`
+already spells out that recipe (the ROI number is kept for browsing). The
+catalogue therefore stores recipes (ROI state, box, `mask_sha256`) and never
+staging keys, and `roi_staging/` can be wiped and rebuilt, which is the
+accepted response to a change in rendering rules.
+
+Targets for segmentation, features, and morphotype carry recipe references.
+A materialization step in front of each pixel-reading task checks staging,
+renders what is missing, and passes S3 references to the task, so task
+inputs stay simple `S3ObjectRef`s while results record durable recipe
+inputs. A union of S3 and database references on targets was rejected because
+every consumer would have to handle both. Materialization is batched by
+`ffid` because rendering one chip from a 20k-pixel PNG means decoding the
+whole image; the reserved chunked `fullframe_zarr/` store should make crops
+cheaper, and batching applies there too. The batching implementation is
+still open.
+
+Canonical products under `roi_chips/` and the other `roi_*` prefixes are
+durable published copies, not a cache. Each publication is recorded as a
+`canonical_publication` catalogue record naming the published `roi_mark` and
+mask. Because marks are retained, any earlier publication can be re-rendered
+into staging, which would allow a rollback.
 
 ### Improv retains history and indexes query fields
 

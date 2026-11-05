@@ -61,6 +61,35 @@ class CatalogueAction(StrEnum):
     MERGED = "merged"
 
 
+class RecordType(StrEnum):
+    """Payload kinds in the provenance log; each has its own index table."""
+
+    ROI_STATE = "roi_state"
+    MASK_STATE = "mask_state"
+    MASK_FEATURES = "mask_features"
+    MORPHOTYPE_TOOTH = "morphotype_tooth"
+    MORPHOTYPE_DENTICLE = "morphotype_denticle"
+    OBJECT_ASSOCIATION = "object_association"
+    CANONICAL_PUBLICATION = "canonical_publication"
+
+
+class BoundingBox(BaseModel):
+    """Pixel bounds with top-left-inclusive and bottom-right-exclusive edges."""
+
+    model_config = ConfigDict(frozen=True)
+
+    x1: int = Field(ge=0)
+    y1: int = Field(ge=0)
+    x2: int = Field(gt=0)
+    y2: int = Field(gt=0)
+
+    @model_validator(mode="after")
+    def validate_extent(self) -> "BoundingBox":
+        if self.x2 <= self.x1 or self.y2 <= self.y1:
+            raise ValueError("bounding box must have positive width and height")
+        return self
+
+
 class CatalogueIdentity(BaseModel):
     """The identifier lineage for one ROI and its physical object."""
 
@@ -131,15 +160,51 @@ class MarkedRevision(BaseModel):
 
 
 class RoiCatalogueRecord(MarkedRevision):
-    """Shared catalogue state for an ROI before process-specific fields apply."""
+    """Shared catalogue state for an ROI before process-specific fields apply.
+
+    The record holds the box, the recipe for its staged chip; staging keys are
+    derived, never stored.
+    """
 
     identity: CatalogueIdentity
-    chip: S3ObjectRef | None = None
+    bbox: BoundingBox | None = None
 
     @model_validator(mode="after")
     def validate_entity_identity(self) -> "RoiCatalogueRecord":
         if self.entity_id != self.identity.roiid:
             raise ValueError("entity_id must equal identity.roiid")
-        if self.action is CatalogueAction.DELETED and self.chip is not None:
-            raise ValueError("deleted ROI records must not introduce a chip reference")
+        if self.action is CatalogueAction.DELETED:
+            if self.bbox is not None:
+                raise ValueError("deleted ROI records must not introduce a bounding box")
+        elif self.bbox is None:
+            raise ValueError("non-deleted ROI records require a bounding box")
+        return self
+
+
+class RoiStateRef(BaseModel):
+    """Catalogue recipe for one ROI state: enough to derive its staged chip."""
+
+    model_config = ConfigDict(frozen=True)
+
+    identity: CatalogueIdentity
+    roi_revision_id: Identifier
+    roi_mark: int = Field(ge=0)
+    bbox: BoundingBox
+
+
+class CanonicalPublication(BaseModel):
+    """Records which ROI and mask state was written to the canonical prefixes."""
+
+    model_config = ConfigDict(frozen=True)
+
+    identity: CatalogueIdentity
+    roi_mark: int = Field(ge=0)
+    roi_mask_mark: int | None = Field(default=None, ge=0)
+    mask_sha256: Checksum | None = None
+    provenance: ProcessingProvenance
+
+    @model_validator(mode="after")
+    def validate_mask_state(self) -> "CanonicalPublication":
+        if (self.roi_mask_mark is None) != (self.mask_sha256 is None):
+            raise ValueError("roi_mask_mark and mask_sha256 must be published together")
         return self

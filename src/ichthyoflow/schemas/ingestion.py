@@ -8,6 +8,7 @@ from enum import StrEnum
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from .catalogue import (
+    BoundingBox,
     CatalogueAction,
     CatalogueIdentity,
     Identifier,
@@ -26,23 +27,6 @@ class RoiClass(StrEnum):
     OTHER = "other"
 
 
-class BoundingBox(BaseModel):
-    """Pixel bounds with top-left-inclusive and bottom-right-exclusive edges."""
-
-    model_config = ConfigDict(frozen=True)
-
-    x1: int = Field(ge=0)
-    y1: int = Field(ge=0)
-    x2: int = Field(gt=0)
-    y2: int = Field(gt=0)
-
-    @model_validator(mode="after")
-    def validate_extent(self) -> "BoundingBox":
-        if self.x2 <= self.x1 or self.y2 <= self.y1:
-            raise ValueError("bounding box must have positive width and height")
-        return self
-
-
 class FullframeIngestRequest(BaseModel):
     """Source files and metadata supplied to the fullframe ingestion flow."""
 
@@ -52,7 +36,8 @@ class FullframeIngestRequest(BaseModel):
     ssid: Identifier
     ffid: Identifier
     source_tiff: S3ObjectRef
-    source_heightmap_csv: S3ObjectRef
+    source_heightmap_csv: S3ObjectRef | None = None
+    """Absent when the fullframe was acquired without a height export."""
     acquired_at: datetime
     instrument: Identifier
     pixel_size_um: float = Field(gt=0)
@@ -71,7 +56,8 @@ class FullframeProducts(BaseModel):
 
     ffid: Identifier
     fullres_png: S3ObjectRef
-    heightmap_npy: S3ObjectRef
+    heightmap_npz: S3ObjectRef | None = None
+    """``fullframe_heightmaps/{site}/{ffid}.heightmap.npz``; absent without height data."""
     labelstudio_webp: S3ObjectRef
     zarr: S3ObjectRef | None = None
     provenance: ProcessingProvenance
@@ -129,15 +115,14 @@ class RoiRevisionInput(BaseModel):
     action: CatalogueAction
     roi_class: RoiClass
     bbox: BoundingBox | None = None
-    chip: S3ObjectRef | None = None
     confidence: float | None = Field(default=None, ge=0, le=1)
     provenance: ProcessingProvenance
 
     @model_validator(mode="after")
     def validate_action_assets(self) -> "RoiRevisionInput":
         if self.action is CatalogueAction.DELETED:
-            if self.bbox is not None or self.chip is not None:
-                raise ValueError("deleted ROI revisions cannot introduce geometry or a chip")
+            if self.bbox is not None:
+                raise ValueError("deleted ROI revisions cannot introduce a bounding box")
         elif self.bbox is None:
             raise ValueError("non-deleted ROI revisions require a bounding box")
         if self.confidence is not None and self.provenance.producer_kind is ProducerKind.HUMAN:

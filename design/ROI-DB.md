@@ -13,7 +13,7 @@ storage keys are summarized in `design/S3-STRUCTURE.md`.
 |---|---|---|
 | SQL/OLTP (Improv-supported backend) | sites, samples, slide sections, instruments, imaging configurations, datasets, **fullframe (`ffid`) registrations**, ingest tasks, Label Studio dispatch/import ledger | reference and operational state |
 | Improv columnar store | append-only provenance log, image records, **index tables** below | ROI, mask, feature, morphotype, and object-association history |
-| S3 | fullframes, chips, mask products, heightmaps | binary assets only, addressed by ids, `roi_coords`, and `mask_hash` |
+| S3 | fullframes, canonical ROI products, and the `roi_staging/` cache | binary assets only, addressed by ids, `roi_coords`, and `mask_hash` |
 
 SQL never overwrites scientific state; the columnar store never becomes the
 authority for registrations. Columnar rows repeat `site`, `ssid`, and `ffid` so
@@ -25,7 +25,8 @@ Improv's append-only **provenance table** stores every typed pipeline payload
 (the Pydantic record as written), its configuration, checksums, and execution
 provenance. Each row carries a **`record_type`** discriminator naming the
 payload kind (`roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`,
-`morphotype_denticle`, `object_association`), so the log can be filtered and
+`morphotype_denticle`, `object_association`, `canonical_publication`), so the
+log can be filtered and
 replayed by type.
 
 Queryable fields are projected into one **index table per record type**. The
@@ -36,6 +37,30 @@ records without their own mark, the latest row for the revision they target.
 
 Splitting by type keeps each table dense: the record families share only the
 common columns below, and tooth and denticle heads are disjoint column sets.
+
+## Recipes, not staging keys
+
+The DB stores **recipes**; `roi_staging/` is a rebuildable **cache** of what
+those recipes render. Every staged product is a fixed function of catalogue
+data, and its key spells out the recipe:
+
+| Staged product | Recipe |
+|---|---|
+| `chip.png`, `heightmap.npy` | `ffid` + ROI number + `roi_coords` (from the `roi_state` box) |
+| `mask.png`, `masked.png`, `heightmap_masked.npy` | the above + `mask_sha256` |
+
+No index table holds a `roi_staging/` key. Staging can be wiped, for example
+when rendering rules change, and is rebuilt on demand. Targets for
+segmentation, features, and morphotype name their inputs by recipe
+(`RoiStateRef`, `mask_sha256`); a `materialize_staging` step in front of each
+pixel-reading task checks staging, renders what is missing in per-`ffid`
+batches, and hands the task S3 references. Results record recipe inputs, so
+they stay valid after a staging wipe.
+
+Canonical products (`roi_chips/`, `roi_masks/`, …) are durable published
+copies, recorded in `canonical_publication`. Because marks are retained, an
+earlier publication can be re-rendered into staging, which would allow a
+rollback.
 
 ## Auxiliary `ffid` table (fullframe registration)
 
@@ -72,8 +97,7 @@ Schema: `RoiRevisionInput` → `RoiCatalogueRecord`.
 |---|---|
 | `roi_mark` | orders states of one `roiid` |
 | `roi_class` | `tooth`, `denticle`, `fragment`, `other` |
-| `x1`, `y1`, `x2`, `y2` | fullframe pixels, top-left inclusive, bottom-right exclusive; null when deleted |
-| `chip` | `roi_staging/.../{roi_coords}/chip.png`; reused on class-only edits, new on box edits |
+| `x1`, `y1`, `x2`, `y2` | fullframe pixels, top-left inclusive, bottom-right exclusive; null when deleted. The recipe for the staged chip: a class-only edit keeps the box (same chip), a box edit derives a new one |
 | `confidence` | detection confidence when included; null for human states |
 
 ### `mask_geometry`
@@ -93,7 +117,7 @@ Content-addressed; one row per distinct mask; no provenance (that lives on
 
 ### `mask_state`
 Writers: **Process B1** mask inference and mask review import.
-Schemas: `MaskInferenceResult` / `MaskCandidate`, `MaskRevisionInput` / `MaskProduct`.
+Schemas: `MaskInferenceResult` / `MaskCandidate`, `MaskRevisionInput` / `ObjectMask`.
 
 | Columns | Notes |
 |---|---|
@@ -102,7 +126,6 @@ Schemas: `MaskInferenceResult` / `MaskCandidate`, `MaskRevisionInput` / `MaskPro
 | `roi_revision_id`, `roi_mark` | ROI state the mask was made for |
 | review status, source | inferred / verified, model / human |
 | `confidence` | inference only |
-| staged product keys | `mask.png`, `masked.png`, `heightmap_masked.npy`, `heightmap.npy` under `mask-{mask_hash}/` |
 
 A reviewer accepting an unchanged mask appends a `mask_state` row pointing at
 the existing `mask_sha256`; no geometry is duplicated.
@@ -122,6 +145,7 @@ import (human). Schemas: `MorphotypeInferenceResult`, `HumanMorphotypeAnnotation
 | Columns | Notes |
 |---|---|
 | `roi_revision_id`, `roi_mark` | ROI state classified |
+| `mask_sha256` | mask used, when the classifier read a masked image |
 | `taxonomy_version` | version of the tooth or denticle taxonomy module |
 | `{taxon}_{head}`, `{taxon}_{head}_conf` | one pair per head, e.g. `tooth_Z1`, `tooth_Z1_conf`; `_conf` null for human rows |
 | `parent_morphotype_revision_id` | inference seed of a human revision |
@@ -138,12 +162,20 @@ ROIs and splits; later cross-image object matching).
 | canonical flag | marks the canonical ROI for an object |
 | lineage links | predecessor/successor ROIs for splits and merges |
 
+### `canonical_publication`
+Writer: the canonical publishing step (`publish_canonical`). Schema:
+`CanonicalPublication`.
+
+| Columns | Notes |
+|---|---|
+| `roiid` | ROI whose canonical products were written |
+| `roi_mark` | published ROI state |
+| `roi_mask_mark`, `mask_sha256` | published mask state, when mask products were published (both or neither) |
+
 ## Open items
 
-- `MaskProduct` references `masked_heightmap` but not the unmasked ROI
-  heightmap array.
 - `object_association` has no owning process or schema yet.
 - `mask_features` columns stay inside the provenance payload until the
   feature vocabulary is settled.
-- `MorphotypeTarget` references a mask by S3 key; it could reference
-  `mask_sha256` instead.
+- Batched materialization (per `ffid`, and later over chunked
+  `fullframe_zarr/`) is specified but its implementation is open.

@@ -78,7 +78,9 @@ roi_masked/{site}/{ssid}/{roiid}.masked.png
 roi_heightmap_masked/{site}/{ssid}/{roiid}.heightmap_masked.csv  3-decimal CSV, masked area = 0.000
 roi_heightmap_arrays/{site}/{ssid}/{roiid}.heightmap.csv         3-decimal CSV, bbox crop, -1.000 = no data
 
-# ephemeral ROI-product staging area
+# ephemeral ROI-product staging area: a cache rendered from catalogue recipes
+# (ffid + roi_coords [+ mask_sha256]); never referenced by the DB, may be wiped
+# (e.g. when rendering rules change) and rebuilt on demand
 roi_staging/{site}/{ffid}/roi{n:05}/{roi_coords}/         
     chip.png
     mask-{mask_hash}/

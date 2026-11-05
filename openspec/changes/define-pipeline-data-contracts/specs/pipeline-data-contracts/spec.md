@@ -177,8 +177,8 @@ lineage.
 ### Requirement: Provenance records carry a record type
 Every record in the append-only columnar provenance log SHALL carry a
 `record_type` naming its payload: `roi_state`, `mask_state`, `mask_features`,
-`morphotype_tooth`, `morphotype_denticle`, or `object_association`. The full
-typed payload SHALL be retained with it.
+`morphotype_tooth`, `morphotype_denticle`, `object_association`, or
+`canonical_publication`. The full typed payload SHALL be retained with it.
 
 #### Scenario: Provenance log is filtered by type
 - **WHEN** a reader requests every mask state of one `ffid` from the log
@@ -384,6 +384,39 @@ staging chip key SHALL be that directory followed by `chip.png`.
 - **THEN** its staging chip key SHALL be
   `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/chip.png`
 
+### Requirement: ROI staging is a rebuildable cache of catalogue recipes
+The system SHALL treat `roi_staging/` as an ephemeral cache. Every staged
+product SHALL be derivable from catalogue records alone: the fullframe of its
+`ffid`, its ROI number and `roi_coords`, and for mask products its
+`mask_sha256`. The catalogue SHALL NOT store staging keys. Staging MAY be
+deleted in whole or in part and SHALL be rebuilt on demand.
+
+#### Scenario: Wiped staging is rebuilt at the same keys
+- **WHEN** `roi_staging/` is deleted and a process later needs a staged chip
+- **THEN** the system SHALL render it from the catalogue at the key derived
+  from `site`, `ffid`, ROI number, and `roi_coords`
+
+#### Scenario: Rendering rules change
+- **WHEN** the rules for rendering a staged product change
+- **THEN** the system MAY delete the affected staged products and SHALL NOT
+  require any catalogue change to rebuild them
+
+#### Scenario: Catalogue records hold recipes, not staging keys
+- **WHEN** an ROI or mask state is appended
+- **THEN** it SHALL hold the box and `mask_sha256` needed to derive its staged
+  products and SHALL NOT hold a `roi_staging/` key
+
+### Requirement: Canonical publication is a catalogue record
+When canonical ROI products are written, the system SHALL append a
+`canonical_publication` record naming the `roiid`, the published `roi_mark`,
+and, when mask products are published, the `roi_mask_mark` and
+`mask_sha256`.
+
+#### Scenario: Publishing a later state appends a record
+- **WHEN** a corrected ROI state replaces the canonical products of an `roiid`
+- **THEN** the system SHALL append a new `canonical_publication` record and
+  SHALL retain the earlier one
+
 ### Requirement: Mask products are content-addressed
 The system SHALL take `mask_hash` and `mask_sha256` from the mask's catalogue
 geometry, as defined by `mask-geometry-contracts`, not from PNG bytes. Staged
@@ -429,7 +462,8 @@ prior records.
 #### Scenario: Class-only human correction reuses a chip
 - **WHEN** a human changes an ROI class without changing its bounding box
 - **THEN** the system SHALL append a new ROI record with a higher `roi_mark`
-  and SHALL reference the existing staging chip key
+  and the same box, so it derives the same `roi_coords` and staging chip key
+  and requires no new chip
 
 ### Requirement: Exceptional multi-object ROIs retain separate identities
 The system SHALL support more than one `objid` associated with an ROI when

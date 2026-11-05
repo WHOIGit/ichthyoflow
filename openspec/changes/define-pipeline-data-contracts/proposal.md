@@ -21,6 +21,10 @@ workflows.
   derive `mask_hash` from that geometry and treat mask PNGs and heightmap
   arrays as derived products. Convert Label Studio brush RLE to COCO RLE on
   import.
+- Store recipes, not staging keys, in the catalogue: treat `roi_staging/` as a
+  rebuildable cache, have targets reference ROI states and `mask_sha256`, and
+  materialize staged products in per-`ffid` batches before pixel-reading
+  tasks. Record canonical publications in the catalogue.
 - Define append-only ROI and mask history using `roi_mark` and
   `roi_mask_mark`, including human-created, corrected, deleted, and
   multi-object ROI cases.

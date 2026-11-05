@@ -9,8 +9,8 @@
 
 ## 2. Process schema modules
 
-- [ ] 2.1 Add ingestion schemas for fullframe input, canonical products, detection candidates, ROI revisions, human ROI imports, and deletion actions; verify class-only edits reuse a chip reference and bbox edits require a new coordinate key.
-- [ ] 2.2 Add mask and feature schemas for mask geometry references, mask revisions, full mask checksums, mask-product references, feature dictionaries, and parent lineage; verify an eight-character S3 hash is checked against the full hash before reuse.
+- [ ] 2.1 Add ingestion schemas for fullframe input, canonical products, detection candidates, ROI revisions, human ROI imports, and deletion actions; verify ROI states carry boxes (not staging keys), class-only edits derive the same coordinate key, and bbox edits derive a new one.
+- [ ] 2.2 Add mask and feature schemas with recipe-based targets (ROI state + `mask_sha256`) for mask geometry references, mask revisions, full mask checksums, mask-product references, feature dictionaries, and parent lineage; verify an eight-character S3 hash is checked against the full hash before reuse.
 - [x] 2.3 Generate versioned tooth and denticle taxonomy modules from the coding references, including leaf-only Type values; verify every source label validates and an invalid Type label fails validation.
 - [ ] 2.4 Add morphotype schemas and columnar index schemas for per-head labels/confidences, full inference JSON, embedding arrays, and human parent lineage; verify human records have null confidences and preserve their seed revision.
 
@@ -35,6 +35,12 @@
 - [ ] 4a.3 Register the append-only `mask_geometry` table with a zstd-compressed string `rle` column (compressed COCO RLE only) and insert-if-absent writes; verify verifying an unchanged mask appends a state row but no geometry row, and full-checksum mismatches are rejected.
 - [ ] 4a.4 Render `mask.png`, `masked.png`, and ROI heightmap arrays from geometry for a given `roi_coords` crop; verify regenerated products match the decoded geometry pixel for pixel, including clipping of out-of-crop pixels.
 - [ ] 4a.5 Implement Label Studio brush RLE ↔ COCO geometry conversion; verify non-square asymmetric masks round-trip to the same `mask_sha256`, axis order is preserved, and reduced-resolution task images are rejected.
+
+## 4b. Staging cache and canonical publication
+
+- [ ] 4b.1 Implement staging-key derivation from recipes (`site`, `ffid`, ROI number, `roi_coords`, optional `mask_sha256`, product); verify keys match `design/S3-STRUCTURE.md` and that no catalogue record stores a staging key.
+- [ ] 4b.2 Implement the batched materialization step that checks `roi_staging/`, renders missing products grouped by `ffid`, and returns S3 references; verify existing products are reused, each fullframe is read once per batch, and a wiped staging area is rebuilt at the same keys.
+- [ ] 4b.3 Implement `canonical_publication` records and canonical product writes; verify republishing appends a record and an earlier publication can be re-rendered into staging from its marks.
 
 ## 5. Prefect automated flows
 

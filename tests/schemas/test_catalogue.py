@@ -4,6 +4,8 @@ import pytest
 from pydantic import ValidationError
 
 from ichthyoflow.schemas.catalogue import (
+    BoundingBox,
+    CanonicalPublication,
     CatalogueAction,
     CatalogueIdentity,
     ProcessingProvenance,
@@ -40,10 +42,7 @@ def test_canonical_catalogue_record_validates() -> None:
         action=CatalogueAction.INFERRED,
         provenance=provenance(),
         identity=identity(),
-        chip=S3ObjectRef(
-            bucket="ichthyolith",
-            key="rois/whoi/whoi_sample_N1of2/revisions/roi/chip.png",
-        ),
+        bbox=BoundingBox(x1=9814, y1=960, x2=10197, y2=1288),
     )
 
     assert record.identity.objid == "whoi_sample_N1of2_0042"
@@ -72,7 +71,7 @@ def test_s3_reference_rejects_traversal() -> None:
         S3ObjectRef(bucket="ichthyolith", key="rois/../outside.png")
 
 
-def test_deleted_record_cannot_introduce_a_chip() -> None:
+def test_deleted_record_cannot_introduce_a_box() -> None:
     with pytest.raises(ValidationError):
         RoiCatalogueRecord(
             entity_id=identity().roiid,
@@ -80,5 +79,33 @@ def test_deleted_record_cannot_introduce_a_chip() -> None:
             action=CatalogueAction.DELETED,
             provenance=provenance(),
             identity=identity(),
-            chip=S3ObjectRef(bucket="ichthyolith", key="rois/old-chip.png"),
+            bbox=BoundingBox(x1=1, y1=2, x2=11, y2=22),
         )
+
+
+def test_roi_record_holds_a_recipe_not_a_staging_key() -> None:
+    assert "chip" not in RoiCatalogueRecord.model_fields
+    with pytest.raises(ValidationError):
+        RoiCatalogueRecord(
+            entity_id=identity().roiid,
+            mark=0,
+            action=CatalogueAction.INFERRED,
+            provenance=provenance(),
+            identity=identity(),
+        )
+
+
+def test_canonical_publication_pairs_mask_mark_and_geometry() -> None:
+    roi_only = CanonicalPublication(identity=identity(), roi_mark=2, provenance=provenance())
+    with_mask = CanonicalPublication(
+        identity=identity(),
+        roi_mark=2,
+        roi_mask_mark=1,
+        mask_sha256="a" * 64,
+        provenance=provenance(),
+    )
+
+    assert roi_only.mask_sha256 is None
+    assert with_mask.roi_mask_mark == 1
+    with pytest.raises(ValidationError):
+        CanonicalPublication(identity=identity(), roi_mark=2, roi_mask_mark=1, provenance=provenance())
