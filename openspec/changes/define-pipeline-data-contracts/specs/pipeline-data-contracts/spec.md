@@ -107,9 +107,9 @@ AutoMorph number (`..._objNNNNN_...`). ROI numbers MAY therefore have gaps.
 An ROI with no AutoMorph counterpart SHALL be numbered after the end of the
 fullframe's AutoMorph series, whose length is the full count of AutoMorph
 ROIs in the export's `rois_unlabeled/` folder (most AutoMorph ROIs are junk
-and are not in the gsheets), continuing sequentially from there in ROI
-reading order. Fullframes with no AutoMorph history SHALL number ROIs from 1
-in ROI reading order.
+and are not in the gsheets), from the slide section's next free number in
+ROI reading order. Fullframes with no AutoMorph history SHALL number new ROIs
+the same way, which is from 1 for a new slide section.
 
 Correspondence is decided by these rules, applied together:
 - overlap: the ROI's best-overlapping AutoMorph object, at IoU >= 0.5;
@@ -142,12 +142,12 @@ correspondences are decided, its `roiid`s, `roi_chips` and
 
 ### Requirement: New ROI numbers follow sweep-line reading order
 The system SHALL number a batch of new ROIs of one fullframe consecutively
-from its next free number, in ROI reading order (reference implementation:
+from the slide section's next free number, in ROI reading order (reference:
 `order_localizations` in `~/Projects/SIBERT/roi_numbering.py`). Reading order sweeps the boxes
 by top edge `y1`. A box starting above the current row band's bottom edge
 joins the band and extends it downward; otherwise it starts a new band. Each
-band is ordered left to right by `x1` before the next band. Ties keep input
-order. Boxes of zero height SHALL be rejected.
+band is ordered left to right by `x1`. Ties keep input order. Zero-height
+boxes SHALL be rejected.
 
 #### Scenario: Row bands are numbered left to right, top to bottom
 - **WHEN** a fullframe with no AutoMorph history receives ROIs with boxes
@@ -166,17 +166,80 @@ order. Boxes of zero height SHALL be rejected.
 - **THEN** A SHALL be numbered before B
 
 ### Requirement: ROI numbers are never reused
-A fullframe's next free ROI number SHALL be 1 when it has no ROIs and no
-AutoMorph history, the AutoMorph series length plus 1 for its first new ROIs
-when it has AutoMorph history, and otherwise one more than the highest ROI
-number ever assigned on it. An assigned ROI number SHALL NOT change and SHALL
-NOT be reused, even after the ROI is deleted or split; ROIs created later,
-including the products of a split, SHALL be numbered as a new batch.
+A slide section's next free ROI number SHALL be one more than the highest
+of: any ROI number ever assigned on any of its FFIDs, any `objid` number ever
+assigned in it, and the AutoMorph series length of any of its FFIDs (0 when
+none). An assigned ROI number SHALL NOT change and SHALL NOT be reused, even
+after the ROI is deleted or split; ROIs created later, including the products
+of a split, SHALL be numbered as a new batch.
 
 #### Scenario: Later ROIs continue after the highest assigned number
 - **WHEN** a fullframe's ROIs were numbered 1 to 12, ROI 12 was deleted, and
   human review adds two ROIs
 - **THEN** the new ROIs SHALL be numbered 13 and 14 in ROI reading order
+
+#### Scenario: Numbers are unique across a slide section's FFIDs
+- **WHEN** a slide section's `Z200` FFID has ROI numbers up to 1240 and its
+  `Z100` FFID has an AutoMorph series of 900
+- **THEN** the next new ROI on either FFID SHALL be numbered 1241
+
+### Requirement: Reimaged ROIs adopt matched object numbers
+When an FFID is added to a slide section that already has objects, each of
+its ROIs that corresponds to an existing object SHALL take that object's
+number as its ROI number `n` and SHALL be associated with that `objid`
+instead of starting a new object. Its other ROIs SHALL be numbered as new
+ROIs and start new objects with the same `n`. Until an FFID's cross-image
+correspondences are decided, its `roiid`s SHALL NOT be published.
+
+#### Scenario: Matched ROI keeps the object's number
+- **WHEN** an ROI of `TN449-3GC__104-106cm__N1of1_Z100` corresponds to
+  `TN449-3GC__104-106cm__N1of1__obj00290`
+- **THEN** its `roiid` SHALL be `TN449-3GC__104-106cm__N1of1_Z100__roi00290`
+- **AND** it SHALL be associated with `obj00290` and SHALL NOT start a new
+  object
+
+#### Scenario: Unmatched ROI starts a new object
+- **WHEN** the slide section's next free number is 1241 and an ROI of the new
+  FFID corresponds to no existing object
+- **THEN** its ROI number SHALL be 1241 and its initial `objid` SHALL end in
+  `__obj01241`
+
+### Requirement: Cross-image correspondence uses chip placement
+The system SHALL place each existing object's canonical ROI chip on the new
+fullframe, rescaled by the images' pixel-size ratio, by normalized
+cross-correlation (reference implementation: `localize_approx` in
+`reverse-localization/src/reverse_localization/approx_localize.py`). It SHALL
+fit one similarity transform to the confident placements, rejecting
+outliers, map every object's box through it, and match each new ROI to an
+object box at IoU >= 0.5.
+
+#### Scenario: Chips are rescaled across zoom levels
+- **WHEN** objects from a `Z200` FFID are matched against a new `Z100` FFID
+- **THEN** their chips SHALL be scaled to the `Z100` pixel size before
+  placement
+
+#### Scenario: Poorly placed objects are mapped by the fitted transform
+- **WHEN** most chips place confidently but one object's chip does not
+- **THEN** that object's box SHALL still be mapped into the new FFID through
+  the transform fitted to the confident placements
+
+### Requirement: Uncertain cross-image matches go to review
+A cross-image correspondence SHALL go to human review when its chip placement
+is uncertain or disagrees with the fitted transform, or when one new ROI
+matches several objects or one object matches several new ROIs. An existing
+object with no matching new ROI SHALL be listed for review as a potentially
+missed ROI. Each decided correspondence SHALL be recorded as an
+`object_association` record.
+
+#### Scenario: One object matching two ROIs is reviewed
+- **WHEN** one existing object's mapped box overlaps two new ROIs at
+  IoU >= 0.5
+- **THEN** neither ROI SHALL adopt the object's number until a reviewer
+  decides the correspondence
+
+#### Scenario: An object missing from the new image is flagged
+- **WHEN** an existing object's mapped box matches no new ROI
+- **THEN** the object SHALL be listed for review as a potentially missed ROI
 
 ### Requirement: Legacy sample names decompose into sample parts
 When registering legacy imagery, the system SHALL derive the sample-part

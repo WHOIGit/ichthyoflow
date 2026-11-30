@@ -6,6 +6,7 @@
 - [ ] 1.2 Implement the canonical `roi_coords` encoder/decoder using fixed-width hexadecimal `x1`, `y1`, `x2`, `y2` coordinates; verify round trips at image bounds and produces the agreed 16-character value.
 - [ ] 1.3 Implement fullframe, ROI-chip, hash-addressed mask, canonical-object, and special-object S3-key builders; verify generated keys match the agreed storage structure.
 - [ ] 1.3b Port `order_localizations` from `../roi_numbering.py` (and its tests from `../test_roi_numbering.py`) into the package and build ROI-number assignment on it (next free number per fullframe, AutoMorph series offset, no reuse after deletion or split); verify the spec's reading-order and continuation scenarios.
+- [ ] 1.3c Implement cross-image object matching for a new FFID of an existing slide section: wrap `localize_approx` from `reverse-localization/src/reverse_localization/approx_localize.py` with pixel-size rescaling, fit a similarity transform with outlier rejection, map object boxes, match new ROIs at IoU >= 0.5, and queue uncertain, many-to-one, and missed-object cases for review; verify matched ROIs adopt object numbers, unmatched ROIs continue from the slide section's next free number, and a shifted/rotated synthetic reimaging recovers every association.
 - [ ] 1.4 Implement ROI-to-object association records, including the exceptional multi-object ROI case; verify a normal association and two independently linked objects can be persisted without overwriting history.
 
 ## 2. Process schema modules
