@@ -10,8 +10,10 @@ This file is the quick human-readable map. Live copy: `/srv/paleofishes/ichthyol
   - eg: `IODP-U1553`, `ODP-886`, `DSDP-386`
   - specials: `TN449-3GC`, `Methods-2026`
 
-`sample = {core_hole}_{core_type}_{core_section_half}_{core_topbottom_depth}`
+`sample = {core_hole}_{core_type}_{core_section}{core_half}_{core_interval}`
   - eg: `C_7H_5W_65-68cm` 
+  - `core_section` is numerical or `CC` (core catcher)
+  - `core_half` is `W` (working), `A` (archive) or empty, eg: `CC`, `CCW`, `CCA`
   - alternate form: `core_hole` omitted when unknown, eg. `3H_4W_45-48cm`
 
 `internal_id` is a per-site serial (3 digit, zero padded), eg: `002`
