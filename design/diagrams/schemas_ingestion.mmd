@@ -1,0 +1,91 @@
+classDiagram
+    direction TB
+
+    class FullframeIngestRequest {
+        site: Identifier
+        ssid: Identifier
+        ffid: Identifier
+        source_tiff: S3ObjectRef
+        source_heightmap_csv: S3ObjectRef?
+        acquired_at: datetime
+        instrument: Identifier
+        pixel_size_um: float
+    }
+
+    class FullframeProducts {
+        ffid: Identifier
+        fullres_png: S3ObjectRef
+        heightmap_npz: S3ObjectRef?
+        labelstudio_webp: S3ObjectRef
+        zarr: S3ObjectRef?
+        provenance: ProcessingProvenance
+    }
+
+    class DetectionSettings {
+        model_id: Identifier
+        inference_parameter_hash: str
+        score_threshold: float
+    }
+
+    class RoiDetectionRequest {
+        products: FullframeProducts
+        settings: DetectionSettings
+    }
+
+    class DetectedRoi {
+        bbox: BoundingBox
+        roi_class: RoiClass
+        confidence: float
+    }
+
+    class RoiDetectionResult {
+        ffid: Identifier
+        inference_roi_revision_id: Identifier
+        candidates: list~DetectedRoi~
+        provenance: ProcessingProvenance
+    }
+
+    class RoiRevisionInput {
+        identity: CatalogueIdentity
+        roi_mark: int
+        roi_revision_id: Identifier
+        parent_roi_revision_id: Identifier?
+        action: CatalogueAction
+        roi_class: RoiClass
+        bbox: BoundingBox?
+        confidence: float?
+        provenance: ProcessingProvenance
+    }
+
+    class LabelStudioTaskRef {
+        project_id: Identifier
+        task_id: Identifier
+        seed_revision_id: Identifier?
+    }
+
+    class RoiReviewImportRequest {
+        task: LabelStudioTaskRef
+        export: S3ObjectRef
+        imported_at: datetime
+        reviewer_id: Identifier
+    }
+
+    class RoiClass {
+        <<enumeration>>
+        tooth
+        denticle
+        fragment
+        other
+    }
+
+    FullframeIngestRequest ..> FullframeProducts : generate_fullframe_products
+    RoiDetectionRequest --> FullframeProducts
+    RoiDetectionRequest --> DetectionSettings
+    RoiDetectionRequest ..> RoiDetectionResult : detect_rois
+    RoiDetectionResult --> DetectedRoi
+    DetectedRoi --> RoiClass
+    RoiDetectionResult ..> RoiRevisionInput : number ROIs, commit
+    RoiRevisionInput --> RoiClass
+    RoiDetectionResult ..> LabelStudioTaskRef : create_roi_review_task
+    RoiReviewImportRequest --> LabelStudioTaskRef
+    RoiReviewImportRequest ..> RoiRevisionInput : import_roi_review

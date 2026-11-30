@@ -1,0 +1,208 @@
+# ROI Data DB: SQL/OLTP tables (grouped) and Improv columnar tables (ungrouped):
+# the purple provenance log, image records, and one index table per kind.
+# Source of truth: design/ROI-DB.md and openspec/changes/define-pipeline-data-contracts/.
+# Render (DejaVu fonts so d2's column widths match what rsvg-convert draws;
+# $F = a DejaVu truetype dir, e.g. from nixpkgs#dejavu_fonts):
+#   d2 --font-regular $F/DejaVuSans.ttf --font-bold $F/DejaVuSans-Bold.ttf \
+#      --font-italic $F/DejaVuSans-Oblique.ttf design/diagrams/roi-db.d2 /tmp/roi-db.svg
+#   rsvg-convert -z 1.5 /tmp/roi-db.svg -o design/diagrams/roi-db.png
+# Avoid markdown (|md|) labels: rsvg-convert does not draw them.
+
+vars: {
+  d2-config: {
+    layout-engine: elk
+  }
+}
+
+direction: right
+
+sql: "SQL / OLTP · reference + operational state" {
+  style.fill: "#eef1f8"
+
+  ffid_registration: {
+    shape: sql_table
+    ffid: string {constraint: primary_key}
+    ssid: string
+    site: string
+    sample: "+ Nof"
+    sample_parts: "site_type … core_topbottom_depth"
+    slide_id: string
+    zoom: string
+    acquisition: "instrument, acquired_at, pixel_size_um"
+    ff_path: S3 key
+    heightmap_path: S3 key
+  }
+
+  review_ledger: {
+    shape: sql_table
+    target_record_type: string
+    target_revision_id: string
+    ls_task_id: "+ ls_project_id"
+    export_ref: S3 key
+    export_sha256: string {constraint: unique}
+  }
+
+  object_link: "object_link · exceptions only" {
+    shape: sql_table
+    link_id: string {constraint: primary_key}
+    roiid: string
+    objid: "string · same ssid"
+    kind: "additional_object, reassigned, canonical"
+    decided: "decided_by, decided_at, review_ref"
+    supersedes_link_id: "string · append-only"
+  }
+}
+
+improv_note: "Improv columnar tables (SQL box excepted)\n\n · Purple: the provenance log, one envelope per record\n · Each record-type block is that kind's index table\n · The green block is common to every index table" {
+  shape: rectangle
+  style.fill: "#fffbe6"
+  style.stroke: "#c9a227"
+  style.font-size: 16
+}
+
+common: "common columns · every index table" {
+  shape: sql_table
+  style.fill: "#2e7d32"
+  style.stroke: "#e3f4e4"
+  site: string
+  ssid: string
+  ffid: string
+  roiid: string
+  objid: string
+  revision_id: string {constraint: primary_key}
+  parent_revision_id: string
+  action: "inferred, accepted, corrected, created, deleted, split, merged"
+  producer_kind: "inference, human, system"
+  producer_id: string
+  recorded_at: timestamp
+  model_id: string
+  inference_parameter_hash: string
+  prefect_flow_run_id: string
+  prefect_task_run_id: string
+  data_hash: "envelope link · payload + config live in its data"
+}
+
+provenance: "provenance · Improv log, authoritative" {
+  shape: sql_table
+  style.fill: "#6a1b9a"
+  style.stroke: "#f3e5f5"
+  image_id: "string · roiid"
+  kind: "record type, e.g. roi_state"
+  source: "producer_id"
+  timestamp: "recorded_at · event time"
+  data: "json · full typed payload + config + checksums"
+  data_hash: "RFC 8785 hash · stamped at write"
+  written_at: "timestamp · audit only"
+  partition: "instrument, year, month"
+}
+
+images: "images · Improv image records" {
+  shape: sql_table
+  image_id: "string · ffid or roiid" {constraint: primary_key}
+  timestamp: "acquired_at"
+  instrument: string
+  parent_image_id: "ffid · ROIs only"
+  roi_index: "ROI number · ROIs only"
+}
+
+roi_state: {
+  shape: sql_table
+  roi_mark: int
+  roi_class: "tooth, denticle, fragment, other"
+  x1: "int · tight box, null if deleted"
+  y1: int
+  x2: "int · exclusive"
+  y2: "int · exclusive"
+  confidence: "float · inference only"
+  model_id: "string · inference only"
+}
+
+mask_state: {
+  shape: sql_table
+  roi_mask_mark: int
+  roi_revision_id: string {constraint: foreign_key}
+  roi_mark: int
+  mask_sha256: string {constraint: foreign_key}
+  status: "review status + source"
+  confidence: "float · inference only"
+  model_id: "string · inference only"
+}
+
+mask_features: {
+  shape: sql_table
+  mask_revision_id: string {constraint: foreign_key}
+  mask_sha256: string {constraint: foreign_key}
+  features: "dict · in payload until vocabulary settles"
+}
+
+morphotype_tooth: {
+  shape: sql_table
+  roi_revision_id: string {constraint: foreign_key}
+  roi_mark: int
+  mask_sha256: string {constraint: foreign_key}
+  taxonomy_version: string
+  "tooth_{head}": "label · 56 heads incl. Type"
+  "tooth_{head}_conf": "float · inference only"
+  parent_morphotype_revision_id: human seed
+  full_inference: "json · inference only"
+  embedding: "dtype · inference only"
+  model_id: "string · inference only"
+}
+
+morphotype_denticle: {
+  shape: sql_table
+  roi_revision_id: string {constraint: foreign_key}
+  roi_mark: int
+  mask_sha256: string {constraint: foreign_key}
+  taxonomy_version: string
+  "denticle_{head}": "label · 48 heads incl. Type"
+  "denticle_{head}_conf": "float · inference only"
+  parent_morphotype_revision_id: human seed
+  full_inference: "json · inference only"
+  embedding: "dtype · inference only"
+  model_id: "string · inference only"
+}
+
+canonical_publication: {
+  shape: sql_table
+  roi_mark: int
+  roi_mask_mark: int
+  mask_sha256: string {constraint: foreign_key}
+  roi_coords: "canonical crop"
+  padding_rule: avg10
+  checksums: "key + sha256 per file"
+}
+
+mask_geometry: "mask_geometry · content-addressed" {
+  shape: sql_table
+  mask_sha256: string {constraint: primary_key}
+  mask_hash: "8 hex · staging keys"
+  site_ssid_ffid: denormalized
+  x1: "int · mbox (tight mask box)"
+  y1: int
+  x2: "int · exclusive"
+  y2: "int · exclusive"
+  area_px: int
+  encoding: "coco_rle:v1"
+  rle: zstd string
+}
+
+# --- relations ---
+
+mask_state.roi_revision_id -> roi_state: made for
+mask_state.mask_sha256 -> mask_geometry.mask_sha256
+mask_features.mask_revision_id -> mask_state: derived from
+mask_features.mask_sha256 -> mask_geometry.mask_sha256
+morphotype_tooth.roi_revision_id -> roi_state: classifies
+morphotype_tooth.mask_sha256 -> mask_geometry.mask_sha256
+morphotype_denticle.roi_revision_id -> roi_state: classifies
+morphotype_denticle.mask_sha256 -> mask_geometry.mask_sha256
+canonical_publication -> roi_state: published state
+canonical_publication.mask_sha256 -> mask_geometry.mask_sha256
+
+common.data_hash -> provenance.data_hash: projection of
+provenance.image_id -> images.image_id
+images.image_id -> sql.ffid_registration.ffid: registered first {style.stroke-dash: 4}
+common.ffid -> sql.ffid_registration.ffid: registered first {style.stroke-dash: 4}
+sql.object_link.roiid -> roi_state: exception for {style.stroke-dash: 4}
+sql.review_ledger.target_revision_id -> common.revision_id: dispatched / imported {style.stroke-dash: 4}

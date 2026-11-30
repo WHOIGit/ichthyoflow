@@ -116,7 +116,7 @@ mask states with their parent revision references where applicable.
 ### Requirement: Review dispatches and imports are operational ledger records
 The system SHALL record each Label Studio review dispatch and imported export
 in SQL/OLTP state. A dispatch SHALL identify its target scientific revision
-and external project/task IDs. An import SHALL retain its export reference and
+by `record_type` and `revision_id`, and its external project/task IDs. An import SHALL retain its export reference and
 checksum. The system SHALL NOT mirror Label Studio's internal task lifecycle.
 
 #### Scenario: Repeated Label Studio export is imported safely

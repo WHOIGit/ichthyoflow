@@ -9,7 +9,7 @@ flowchart TB
 
     %% Data Sources %%
     S3_ROI_CHIP[("S3 · roi_staging
-                 / {site} / {ffid} / roi{n:05} /
+                 / v1 / {site} / {ffid} / roi{n:05} /
                  <br>ROI Chip (Staged)
                  {roi_coords} / chip.png")]
 
@@ -34,7 +34,7 @@ flowchart TB
     subgraph GROUP_HUMAN_REVIEW["Human Mask Review"]
         direction TB
         S3_ROI_CHIP_REVIEW[("S3 · roi_staging
-                            / {site} / {ffid} / roi{n:05} /
+                            / v1 / {site} / {ffid} / roi{n:05} /
                             <br>ROI Chip (Staged)
                             {roi_coords} / chip.png")]
 
@@ -64,7 +64,7 @@ flowchart TB
                               - Masked ROI heightmap CSV/NPY"]
 
         S3_MASK_REVISIONS[("S3 · roi_staging
-                            / {site} / {ffid} /
+                            / v1 / {site} / {ffid} /
                             roi{n:05} / {roi_coords} /
                             mask-{mask_hash} / *")]
 

@@ -1,0 +1,73 @@
+classDiagram
+    direction TB
+
+    class MaskTarget {
+        roi: RoiStateRef
+    }
+
+    class MaskSegmentationRequest {
+        target: MaskTarget
+        chip: S3ObjectRef
+        model_id: Identifier
+        inference_parameter_hash: str
+    }
+
+    class ObjectMask {
+        objid: Identifier
+        mask_sha256: Checksum
+        mask_hash() str
+    }
+
+    class MaskCandidate {
+        confidence: float?
+    }
+
+    class MaskInferenceResult {
+        target: MaskTarget
+        mask_revision_id: Identifier
+        candidates: list~MaskCandidate~
+        provenance: ProcessingProvenance
+    }
+
+    class MaskRevisionInput {
+        target: MaskTarget
+        roi_mask_mark: int
+        mask_revision_id: Identifier
+        parent_mask_revision_id: Identifier?
+        masks: list~ObjectMask~
+        provenance: ProcessingProvenance
+    }
+
+    class FeatureExtractionRequest {
+        target: MaskTarget
+        mask_revision_id: Identifier
+        mask: ObjectMask
+        masked: S3ObjectRef
+        heightmap_masked: S3ObjectRef?
+    }
+
+    class FeatureExtractionResult {
+        identity: CatalogueIdentity
+        mask_revision_id: Identifier
+        mask_sha256: Checksum
+        features: dict
+        provenance: ProcessingProvenance
+    }
+
+    class MaskReviewImportRequest {
+        roiid: Identifier
+        seed_mask_revision_id: Identifier
+        export: S3ObjectRef
+        reviewer_id: Identifier
+        imported_at: datetime
+    }
+
+    ObjectMask <|-- MaskCandidate
+    MaskSegmentationRequest --> MaskTarget
+    MaskSegmentationRequest ..> MaskInferenceResult : segment_roi
+    MaskInferenceResult --> MaskCandidate
+    MaskInferenceResult ..> MaskRevisionInput : commit_mask_revision
+    MaskRevisionInput --> ObjectMask
+    FeatureExtractionRequest --> ObjectMask
+    FeatureExtractionRequest ..> FeatureExtractionResult : extract_mask_features
+    MaskReviewImportRequest ..> MaskRevisionInput : import_mask_review

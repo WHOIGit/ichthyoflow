@@ -1,0 +1,38 @@
+classDiagram
+    direction TB
+
+    class StagingRecipe {
+        roi: RoiStateRef
+        product: StagedProduct
+        mask_sha256: Checksum?
+    }
+
+    class MaterializeRequest {
+        recipes: list~StagingRecipe~
+        by_ffid() dict
+    }
+
+    class MaterializedProduct {
+        recipe: StagingRecipe
+        object: S3ObjectRef
+        rendered: bool
+    }
+
+    class MaterializeResult {
+        products: list~MaterializedProduct~
+    }
+
+    class StagedProduct {
+        <<enumeration>>
+        chip
+        heightmap
+        mask
+        masked
+        heightmap_masked
+    }
+
+    MaterializeRequest --> StagingRecipe
+    StagingRecipe --> StagedProduct
+    MaterializeRequest ..> MaterializeResult : materialize_staging
+    MaterializeResult --> MaterializedProduct
+    MaterializedProduct --> StagingRecipe

@@ -124,7 +124,7 @@ for an ROI (overlapping objects, duplicate gsheet rows), the candidate with
 the more complete gsheet coding SHALL win. Ambiguous cases SHALL be decided by
 a human reviewer; the review workflow is not yet defined. A reviewer MAY
 decide that one AutoMorph object spans several verified ROIs; those ROIs then
-keep their own numbers, and each ROI's provenance record SHALL name the object
+keep their own numbers, and each ROI's `roi_state` record SHALL name the object
 in an `automorph_roi_association` column. A reviewer MAY also flag an
 AutoMorph object as a potentially missed ROI that still needs verifying. Until an FFID's
 correspondences are decided, its `roiid`s, `roi_chips` and
@@ -228,8 +228,8 @@ A cross-image correspondence SHALL go to human review when its chip placement
 is uncertain or disagrees with the fitted transform, or when one new ROI
 matches several objects or one object matches several new ROIs. An existing
 object with no matching new ROI SHALL be listed for review as a potentially
-missed ROI. Each decided correspondence SHALL be recorded as an
-`object_association` record.
+missed ROI. A decided correspondence SHALL be applied by giving the ROI the
+object's number; it SHALL NOT need a separate association record.
 
 #### Scenario: One object matching two ROIs is reviewed
 - **WHEN** one existing object's mapped box overlaps two new ROIs at
@@ -294,7 +294,7 @@ filtering.
 - **THEN** the system SHALL register its `ffid` with its parent `ssid` before
   writing scientific products
 - **AND** the registered identifiers SHALL be present on its columnar image
-  and provenance records
+  records and index rows as provenance
 
 ### Requirement: Sample registrations record each sample part
 A sample registration SHALL record `site_type`, `site_number`,
@@ -307,33 +307,74 @@ A sample registration SHALL record `site_type`, `site_number`,
   `core_hole` fields without parsing `ssid` strings
 
 ### Requirement: Scientific lineage is append-only in the columnar store
-The system SHALL retain ROI, object-association, mask, and morphotype states
-as append-only columnar provenance and index records. SQL/OLTP records SHALL
-NOT overwrite or become the authority for those scientific states or their
-lineage.
+The system SHALL retain ROI, mask, and morphotype states as append-only
+Improv provenance records and their per-kind index tables. SQL/OLTP records SHALL NOT overwrite
+or become the authority for those scientific states or their lineage. The
+exceptional object links are the one SQL-held scientific record; they are
+append-only too.
 
 #### Scenario: ROI split retains its predecessor and successors
 - **WHEN** human review splits one ROI into two new ROIs
-- **THEN** the columnar store SHALL retain the original ROI state, the two new
-  ROI states, and lineage records linking the split
+- **THEN** the columnar store SHALL retain the original ROI state and the two
+  new ROI states, each new state naming the original as its parent revision
+  with action `split`
 
-### Requirement: Provenance records carry a record type
-Every record in the append-only columnar provenance log SHALL carry a
-`record_type` naming its payload: `roi_state`, `mask_state`, `mask_features`,
-`morphotype_tooth`, `morphotype_denticle`, `object_association`, or
-`canonical_publication`. The full typed payload SHALL be retained with it.
+### Requirement: Scientific records are Improv provenance envelopes
+The system SHALL write each scientific record as an append-only Improv
+provenance envelope: `kind` = record type, `image_id` = `roiid`, `source` =
+producer id, `timestamp` = event time (`recorded_at`), and `data` = the full
+typed payload with its configuration and checksums. The envelope SHALL be the
+authoritative record of its revision. Every ROI SHALL be an Improv image
+record whose `parent_image_id` is its `ffid` and `roi_index` its ROI number.
 
-#### Scenario: Provenance log is filtered by type
-- **WHEN** a reader requests every mask state of one `ffid` from the log
-- **THEN** it SHALL select rows by `record_type` = `mask_state` without
-  inspecting payload contents
+#### Scenario: ROI state is an envelope on the ROI image
+- **WHEN** an inferred `roi_state` is committed for `roi00007`
+- **THEN** the system SHALL append a provenance envelope with `kind`
+  `roi_state` and `image_id` equal to that `roiid`
+- **AND** the ROI SHALL have an image record whose `parent_image_id` is its
+  `ffid`
 
-### Requirement: Index tables project one record type each
-The system SHALL project queryable fields into one index table per record
-type, named after it, plus the `mask_geometry` table. Each index table SHALL
-hold only its own record type, SHALL repeat `site`, `ssid`, and `ffid`, and
-SHALL include the record's revision and provenance columns. Index tables SHALL
-be append-only.
+### Requirement: Envelopes are deterministic so retries deduplicate
+A writer SHALL fix every payload field, including `revision_id` and
+`recorded_at`, before the first write attempt, so that a retried write resends
+byte-identical `data`. Readers SHALL deduplicate envelopes on Improv's
+identity (`image_id`, `kind`, `source`, `data_hash`) and index rows on their
+full column tuple.
+
+#### Scenario: Retried commit does not duplicate a revision
+- **WHEN** a commit task appends an `roi_state` envelope and its index row,
+  fails afterwards, and is retried by the orchestrator
+- **THEN** a reader SHALL see exactly one envelope and one index row for that
+  revision
+
+### Requirement: Each record kind has an index table
+The system SHALL maintain one append-only index table per record kind
+(`roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`,
+`morphotype_denticle`, `canonical_publication`), each named after its kind
+and owned by an Improv provenance plugin. Each index row SHALL be a
+deterministic projection of one envelope carrying the kind's queryable
+fields, the common columns, and the envelope's `data_hash`.
+
+#### Scenario: Records of one type are read from one index table
+- **WHEN** a reader requests every mask state of one `ffid`
+- **THEN** it SHALL read the `mask_state` index table without inspecting
+  payload contents or any other table
+
+#### Scenario: Mask geometry is not a provenance kind
+- **WHEN** a new mask is recorded
+- **THEN** its geometry SHALL be written to `mask_geometry` (see
+  `mask-geometry-contracts`), not as a provenance envelope
+
+#### Scenario: Index row leads back to its payload
+- **WHEN** a reader holds a `roi_state` index row
+- **THEN** it SHALL retrieve the full payload from the provenance envelope
+  with that row's `roiid`, kind, and `data_hash`
+
+### Requirement: Index tables share common columns
+Each index table SHALL hold only its own kind and SHALL carry the common
+identity (`site`, `ssid`, `ffid`, `roiid`, `objid`), revision, and provenance
+columns. Prefect execution logs SHALL stay in Prefect; rows SHALL reference
+them only by `prefect_flow_run_id` and `prefect_task_run_id`.
 
 #### Scenario: Tooth and denticle heads stay in separate tables
 - **WHEN** tooth and denticle morphotype records are indexed
@@ -507,8 +548,8 @@ group-writable.
 ### Requirement: Canonical ROI products are flat beneath the slide section
 The system SHALL store canonical ROI products directly beneath
 `{roi prefix}/{site}/{ssid}/` as `{roiid}.{product}.{ext}`, with no `objid`
-or revision directory. Association of an ROI with its `objid`, and selection
-of the canonical ROI for an object, SHALL be catalogue records, not path
+or revision directory. The `objid` of an ROI, and the canonical ROI of an
+object, SHALL be resolved from ROI numbers and object links, not path
 segments.
 
 #### Scenario: Canonical products of one ROI use fixed suffixes
@@ -723,12 +764,61 @@ current only through a later human state that validates it.
   human state at `roi_mark` 5 with it as parent
 - **THEN** the current state SHALL be the human state at `roi_mark` 5
 
+### Requirement: An ROI's object follows from its number
+The `objid` of an ROI numbered `n` SHALL be `{ssid}__obj{n:05}` unless an
+object link says otherwise. The system SHALL NOT write a record for this
+default association. ROIs of different FFIDs of one slide section that share
+`n` SHALL therefore depict the same object.
+
+#### Scenario: Re-imaged ROIs share an object without a link
+- **WHEN** `TN449-3GC__104-106cm__N1of1_Z200__roi00290` and
+  `TN449-3GC__104-106cm__N1of1_Z100__roi00290` exist and no object link
+  names either ROI
+- **THEN** both SHALL resolve to `TN449-3GC__104-106cm__N1of1__obj00290`
+- **AND** no association record SHALL exist for either ROI
+
+### Requirement: Object links record exceptions in SQL
+The system SHALL keep exceptions to the default association in an
+append-only SQL `object_link` table. A link SHALL be of one kind:
+`additional_object` (a further `objid` in an ROI holding inseparable
+objects), `reassigned` (a published ROI found to depict another object), or
+`canonical` (the ROI chosen as the canonical ROI of its object). A link SHALL
+record who decided it, when, and the review it came from.
+
+#### Scenario: A late correspondence does not renumber an ROI
+- **WHEN** a reviewer finds that published `..._Z100__roi01241` depicts
+  `obj00290`
+- **THEN** the system SHALL append a `reassigned` link from that ROI to
+  `obj00290` and SHALL NOT change its `roiid`
+
+### Requirement: Object links are constrained in SQL
+A changed decision SHALL append a link that supersedes the earlier one, which
+SHALL be kept. The `object_link` table SHALL enforce that each current link's `objid`
+belongs to the ROI's slide section, that an ROI is linked to an `objid` at
+most once, and that an object has at most one current `canonical` link.
+
+#### Scenario: A second canonical link is rejected
+- **WHEN** `obj00290` has a current `canonical` link and another one is
+  written without superseding it
+- **THEN** the write SHALL fail
+
+### Requirement: The canonical ROI of an object has a default
+The canonical ROI of an object SHALL be the ROI selected by its current
+`canonical` link. Without one, it SHALL be the object's ROI with a canonical
+publication whose FFID was registered most recently.
+
+#### Scenario: A newer imaging becomes canonical by default
+- **WHEN** `obj00290` has published ROIs on a `Z200` FFID and a later `Z100`
+  FFID, and no `canonical` link
+- **THEN** its canonical ROI SHALL be the one on the `Z100` FFID
+
 ### Requirement: Exceptional multi-object ROIs retain separate identities
-The system SHALL support more than one `objid` associated with an ROI when
-objects cannot be separated into distinct ROI records. Each mask product and
-morphotype record SHALL identify the associated `objid` in the catalogue.
+The system SHALL support more than one `objid` for an ROI when objects cannot
+be separated into distinct ROI records, through `additional_object` links.
+Each mask and morphotype record of such an ROI SHALL name its `objid`.
+Splitting the ROI into new ROI numbers remains the preferred correction.
 
 #### Scenario: Two inseparable objects are independently masked
 - **WHEN** a human assigns two object identities to one ROI
-- **THEN** the system SHALL retain both associations and SHALL link each mask
-  product to exactly one of those object identities
+- **THEN** the ROI SHALL keep its default `objid`, an `additional_object` link
+  SHALL name the second, and each mask SHALL name exactly one of them

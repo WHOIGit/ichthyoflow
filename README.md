@@ -1,37 +1,20 @@
 # Ichthyoflow pipeline
 
-## Flow task contracts
+Pipeline contracts and Prefect workflows for cataloguing ichthyolith ROIs,
+masks, features and morphotypes from microscope fullframes.
 
-The Prefect functions have not been implemented yet. This table records the
-intended task boundaries and their Pydantic request/result contracts.
+![Pipeline overview](design/diagrams/overview.drawio.png)
 
-| Process | Task / function | Input schema | Output schema |
-| --- | --- | --- | --- |
-| Ingestion | `generate_fullframe_products` | `FullframeIngestRequest` | `FullframeProducts` |
-| Ingestion | `detect_rois` | `RoiDetectionRequest` | `RoiDetectionResult` |
-| Ingestion | `commit_roi_revision` | `RoiRevisionInput` | `RoiCatalogueRecord` |
-| Ingestion | `create_roi_review_task` | `RoiDetectionResult` or selected `RoiRevisionInput` records | `LabelStudioTaskRef` |
-| Ingestion | `import_roi_review` | `RoiReviewImportRequest` | `list[RoiRevisionInput]` |
-| Masks/features | `segment_roi` | `MaskSegmentationRequest` | `MaskInferenceResult` |
-| Masks/features | `commit_mask_revision` | `MaskInferenceResult` | `MaskRevisionInput` |
-| Masks/features | `extract_mask_features` | `FeatureExtractionRequest` | `FeatureExtractionResult` |
-| Masks/features | `create_mask_review_task` | selected `MaskInferenceResult` | `LabelStudioTaskRef` |
-| Masks/features | `import_mask_review` | `MaskReviewImportRequest` | `MaskRevisionInput` |
-| Morphotype | `classify_morphotype` | `MorphotypeClassificationRequest` | `MorphotypeInferenceResult` |
-| Morphotype | `project_morphotype_index` | `MorphotypeInferenceResult` | `ToothMorphotypeIndex` or `DenticleMorphotypeIndex` |
-| Morphotype | `create_morphotype_review_task` | selected `MorphotypeInferenceResult` | `LabelStudioTaskRef` |
-| Morphotype | `import_morphotype_review` | `MorphotypeReviewImportRequest` | `HumanMorphotypeAnnotation` |
-| Shared | `materialize_staging` | `MaterializeRequest` | `MaterializeResult` |
-| Shared | `publish_canonical` | ROI state and accepted mask | `CanonicalPublication` |
+Start with the design overview: [`design/OVERVIEW.md`](design/OVERVIEW.md).
+It links to:
 
-The asynchronous review-task creation and review-import result models above
-are intended boundaries; the concrete Prefect tasks and any remaining wrapper
-schemas are still to be implemented.
+- [`design/FLOWS.md`](design/FLOWS.md): process diagrams and the Prefect task contracts
+- [`design/SCHEMAS.md`](design/SCHEMAS.md): class diagrams of the Pydantic schemas
+- [`design/ROI-DB.md`](design/ROI-DB.md): catalogue tables ([diagram](design/diagrams/roi-db.png))
+- [`design/S3-STRUCTURE.md`](design/S3-STRUCTURE.md): object-store layout
 
-Targets (`MaskTarget`, `MorphotypeTarget`) name their inputs by catalogue
-recipe: an ROI state (`RoiStateRef`) and, where used, `mask_sha256`.
-`roi_staging/` is a rebuildable cache, so the catalogue never stores staging
-keys. Before any task that reads pixels (`segment_roi`,
-`extract_mask_features`, `classify_morphotype`), `materialize_staging` checks
-staging, renders missing products in per-`ffid` batches, and supplies the
-`S3ObjectRef`s that the task request carries.
+Authoritative requirements live in
+[`openspec/changes/define-pipeline-data-contracts/`](openspec/changes/define-pipeline-data-contracts/).
+
+The Prefect functions have not been implemented yet; the schemas in
+`src/ichthyoflow/schemas/` define the intended task boundaries.

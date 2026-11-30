@@ -3,8 +3,8 @@
     %% Data Injest %%
     INPUT[/"MICROSCOPE
 
-            TIFF Image +
-            CSV heightmap"/]
+TIFF Image +
+CSV heightmap"/]
 
     GENERATE_FF_PRODUCTS["Generate canonical fullframe products"]
 
@@ -46,11 +46,11 @@
 
     %% Save Inferred ROIs %%
     S3_ROI_STAGING_INFERENCE[("S3 · roi_staging
-/ {site} / {ffid} / roi{n:05} /
-{roi_coords} / chip.png")]
+/ v1 / {site} / {ffid} / roi{n:05}
+/ {roi_coords} / chip.png")]
     S3_ROI_STAGING_HUMAN[("S3 · roi_staging
-/ {site} / {ffid} / roi{n:05} /
-{roi_coords} / chip.png")]
+/ v1 / {site} / {ffid} / roi{n:05}
+/ {roi_coords} / chip.png")]
     DB_ROIS_INFERRED[("DB · ROI Data
                       <br>Unverified ROIs
                       + Provenance")]

@@ -17,8 +17,8 @@ automated run completes.
   masks/features, morphotype, and shared catalogue concerns.
 - Use S3 keys that are reproducible from identifiers, crop geometry, and mask
   content.
-- Use Improv image/provenance records plus purpose-built index tables for
-  columnar queries.
+- Use Improv image records, Improv provenance envelopes, and one Improv
+  plugin index table per record kind for scientific history and queries.
 - Define clear ownership boundaries between SQL/OLTP reference data, columnar
   scientific history, and S3 binary assets.
 - Make Prefect task boundaries durable, idempotent, and compatible with
@@ -41,12 +41,19 @@ automated run completes.
 `ssid` identifies one slide section of a sample; `ffid` identifies one image
 version; `roiid` identifies a crop in that image; and `objid` identifies the
 physical fossil across FFID versions. The usual association is one ROI to one
-object. The catalogue permits the rare exceptional association of multiple
-objects to one ROI, preserving their individual mask and morphology links.
+object, and it is implied by the number: ROI `n` depicts `obj{n}`, and
+re-imaged ROIs adopt the matched object's number. No record is written for
+it. The rare exceptions (an ROI holding inseparable objects, a published ROI
+later found to depict another object, a non-default canonical ROI) are
+append-only rows in an SQL `object_link` table.
 
-This avoids an additional observation identifier while allowing reimaging and
-inseparable-object cases. Splitting an ROI into new ROI numbers remains the
-preferred correction when feasible.
+A columnar `object_association` index with one row per ROI was rejected: it
+would double the rows per ROI to restate what the number already says. SQL
+suits the exceptions because they are few reviewer decisions and need
+constraints the columnar log cannot enforce (one link per ROI-object pair, one
+current canonical ROI per object). Splitting an ROI into new ROI numbers
+remains the preferred correction when feasible; split lineage lives in
+`roi_state` parent revisions.
 
 ### S3 products are partitioned by product type
 
@@ -87,7 +94,7 @@ while coordinate and mask keys describe the asset.
 
 Masks are stored in the columnar catalogue, not only as `mask.png`. Each mask
 is a bitmap over its tight box in fullframe pixel coordinates
-(`mx1, my1, mx2, my2`, same convention as ROI boxes), encoded as COCO
+(the `mbox`, stored as `x1, y1, x2, y2` with the same convention as ROI boxes), encoded as COCO
 compressed RLE. Polygons were rejected as lossy. On 3,649 SAM2 masks from
 U1553, the compressed COCO RLE string had a median of 508 bytes (1,274 for the
 existing PNGs, 5,565 for raw packed bits). In Parquet, a zstd-compressed
@@ -160,34 +167,64 @@ Canonical products under `roi_chips/` and the other `roi_*` prefixes are
 durable published copies, not a cache. Each publication is recorded as a
 `canonical_publication` catalogue record naming the published `roi_mark` and
 mask. Because marks are retained, any earlier publication can be re-rendered
-into staging, which would allow a rollback.
+into staging, which### Improv's provenance log is authoritative; index tables serve queries
 
-### Improv retains history and indexes query fields
+Scientific records follow Improv's batch-producer model
+(https://github.com/WHOIGit/improv). Each record is an append-only
+provenance envelope in Improv's `provenance` table: `kind` is the record type
+(`roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`,
+`morphotype_denticle`, `canonical_publication`), `image_id` is the `roiid`,
+`source` is the producer id, `timestamp` is the event time (`recorded_at`),
+and `data` is the full typed payload with its configuration and checksums.
+Fullframes are Improv image records, and every ROI is a child image record
+(`parent_image_id` = `ffid`, `roi_index` = ROI number); ROI boxes stay in
+`roi_state`, not on the image record, because review can change them.
 
-Improv's append-only provenance table stores typed pipeline payloads,
-configuration, checksums, and execution provenance, with a `record_type`
-column naming each payload kind. Image records represent fullframes and
-image-backed ROI products. One index table per record type (`roi_state`,
-`mask_state`, `mask_features`, `morphotype_tooth`, `morphotype_denticle`,
-`object_association`), plus the content-addressed `mask_geometry` table,
-projects queryable fields. A single wide table was rejected: the record
-families share only identity and provenance columns, and tooth and denticle
-heads are disjoint, so it would be mostly empty. Feature dictionaries remain
-in provenance until their vocabulary stabilizes. Table columns and writers
-are summarized in `design/ROI-DB.md`.
+Each kind has an Improv provenance plugin whose index table, named after the
+kind, holds a deterministic projection of the envelope: the queryable
+fields, the common identity, revision, and provenance columns, and the
+envelope's `data_hash`. Writers dual-write envelope and index row, as Improv
+batch producers do. Queries and current-state resolution read index tables;
+full payloads are fetched by `roiid`, kind, and `data_hash`.
+
+Idempotency follows Improv: writes only append, and readers deduplicate
+envelopes on (`image_id`, `kind`, `source`, `data_hash`) and index rows on
+their full tuple. A retry therefore collapses only if it resends identical
+`data`, so `revision_id`, `recorded_at`, and every other payload field are
+fixed before the first write attempt, never stamped at send time.
+
+An earlier draft kept one authoritative table per record type with no
+provenance log, rejecting the log because it repeated every row. That was
+reversed once Improv's design was known: Improv's read API, deduplication,
+REST provenance reads, and plugin registry all hinge on the `provenance`
+table, and the repetition costs little at tens of thousands of ROIs. A single
+wide index table for all kinds remains rejected: the record families share
+only identity and provenance columns, and tooth and denticle heads are
+disjoint, so it would be mostly empty.
+
+`mask_geometry` is not a provenance kind. It is content, not an event, and
+carries no provenance (that lives on `mask_state`), so it stays a
+content-addressed table registered alongside the Improv tables and
+deduplicated on `mask_sha256` at read. Prefect keeps its own execution logs,
+which payloads reference by run ID. Feature dictionaries remain in the
+payload until their vocabulary stabilizes. Table columns and writers are
+summarized in `design/ROI-DB.md`.
+
+d in `design/ROI-DB.md`.
 
 ### SQL/OLTP owns reference and operational state
 
 The SQL/OLTP store is authoritative for the small, relational hierarchy
 `site → sample → ssid → fullframe (ffid)`, as well as instruments, imaging
-configurations, datasets, ingest tasks, users, and review dispatch/import
-records. A fullframe registration uniquely binds an `ffid` to its `ssid` and
+configurations, datasets, ingest tasks, users, review dispatch/import
+records, and the exceptional object links. A fullframe registration uniquely binds an `ffid` to its `ssid` and
 acquisition context before scientific products are written.
 
-Columnar image and provenance records repeat query-critical identifiers such
+Columnar image and record-type rows repeat query-critical identifiers such
 as `site`, `ssid`, and `ffid`; this denormalization avoids SQL joins in
-scientific queries. SQL does not own or overwrite ROI, object, mask, or
-morphotype scientific state. The deployment may use an Improv-supported SQL
+scientific queries. SQL does not own or overwrite ROI, mask, or morphotype
+scientific state; object links are its only scientific records, and they are
+append-only. The deployment may use an Improv-supported SQL
 backend appropriate to its operating environment.
 
 ### Label Studio integration uses a bounded operational ledger
@@ -230,6 +267,12 @@ from inference.
 
 - [Eight-character mask hash collision] → Retain and verify the complete
   SHA-256 checksum before writing or reusing an object key.
+- [The S3 target may not honour conditional writes (`If-None-Match: *`);
+  VAST support is unverified] → Never-overwrite and collision checks SHALL NOT
+  depend on them: writers HEAD the key and compare its `x-amz-meta-sha256`
+  before a PUT. Content-addressed keys make a lost race harmless (both writers
+  write identical bytes). A conditional PUT may be added only as an optional
+  extra on endpoints that support it.
 - [Label Studio brush RLE is mis-converted, e.g. transposed, thresholded
   differently, or offset] → Test round trips with non-square asymmetric masks,
   binarize with `alpha > 0`, and reject reduced-resolution task images.
@@ -238,9 +281,9 @@ from inference.
 - [Coordinate rounding produces inconsistent chip keys] → Validate one
   inclusive/exclusive coordinate convention and canonical fixed-width
   hexadecimal encoder.
-- [A multi-object ROI cannot be represented by the common mapping] → Retain
-  the exceptional one-to-many catalogue association and link masks directly
-  to `objid`.
+- [A multi-object ROI cannot be represented by the common mapping] → Record
+  the extra objects as SQL `additional_object` links and have each mask and
+  morphotype record name its `objid`.
 - [Human review is delayed or unavailable] → Persist inference revisions
   immediately and allow downstream policies to distinguish unverified from
   validated outputs.

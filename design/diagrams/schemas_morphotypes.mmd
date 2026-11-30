@@ -1,0 +1,86 @@
+---
+config:
+  flowchart:
+    rankSpacing: 140
+    nodeSpacing: 60
+---
+classDiagram
+    direction TB
+
+    class MorphotypeTarget {
+        roi: RoiStateRef
+        roi_class: RoiClass
+        mask_sha256: Checksum?
+    }
+
+    class MorphotypeClassificationRequest {
+        target: MorphotypeTarget
+        chip: S3ObjectRef
+        masked: S3ObjectRef?
+        model_id: Identifier
+        taxonomy_version: Identifier
+        inference_parameter_hash: str
+    }
+
+    class HeadPrediction {
+        label: str
+        confidence: float
+    }
+
+    class MorphotypeInferenceResult {
+        target: MorphotypeTarget
+        morphotype_revision_id: Identifier
+        taxonomy_version: Identifier
+        heads: dict~str, HeadPrediction~
+        full_inference: dict
+        embedding: list~float~
+        embedding_model_id: Identifier
+        embedding_dtype: str
+        provenance: ProcessingProvenance
+    }
+
+    class HumanMorphotypeAnnotation {
+        identity: CatalogueIdentity
+        morphotype_revision_id: Identifier
+        parent_morphotype_revision_id: Identifier?
+        taxonomy_version: Identifier
+        labels_by_head: dict~str, str~
+        reviewer_id: Identifier
+        annotated_at: datetime
+        provenance: ProcessingProvenance
+    }
+
+    class MorphotypeReviewImportRequest {
+        roiid: Identifier
+        objid: Identifier
+        seed_morphotype_revision_id: Identifier?
+        export: S3ObjectRef
+        reviewer_id: Identifier
+        imported_at: datetime
+    }
+
+    class ToothMorphotypeIndex {
+        roiid: Identifier
+        objid: Identifier
+        morphotype_revision_id: Identifier
+        taxonomy_version: Identifier
+        tooth_[head]: str?  ×56 heads incl. Type
+        tooth_[head]_conf: float?  ×56
+    }
+
+    class DenticleMorphotypeIndex {
+        roiid: Identifier
+        objid: Identifier
+        morphotype_revision_id: Identifier
+        taxonomy_version: Identifier
+        denticle_[head]: str?  ×48 heads incl. Type
+        denticle_[head]_conf: float?  ×48
+    }
+
+    MorphotypeClassificationRequest --> MorphotypeTarget
+    MorphotypeClassificationRequest ..> MorphotypeInferenceResult : classify_morphotype
+    MorphotypeInferenceResult --> HeadPrediction
+    MorphotypeInferenceResult ..> ToothMorphotypeIndex : project_morphotype_index
+    MorphotypeInferenceResult ..> DenticleMorphotypeIndex : project_morphotype_index
+    MorphotypeReviewImportRequest ..> HumanMorphotypeAnnotation : import_morphotype_review
+    HumanMorphotypeAnnotation ..> MorphotypeInferenceResult : parent (seed)

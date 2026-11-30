@@ -28,12 +28,13 @@ workflows.
 - Define append-only ROI and mask history using `roi_mark` and
   `roi_mask_mark`, including human-created, corrected, deleted, and
   multi-object ROI cases.
-- Integrate the catalogue with Improv-style image, provenance, and indexed
-  columnar records.
+- Integrate the catalogue with Improv image records, Improv provenance
+  envelopes (one `kind` per record type), and one Improv plugin index table
+  per kind.
 - Define SQL/OLTP ownership for sites, samples, slide sections, fullframe
   registration, instrument context, and operational ingest/review ledgers.
-- Keep scientific revisions and lineage append-only in Improv's columnar
-  provenance records, including human correction and split events.
+- Keep scientific revisions and lineage append-only in Improv's provenance
+  log, including human correction and split events.
 - Define Prefect flow and task input/output contracts, including asynchronous
   Label Studio task creation and export-import workflows.
 - Define versioned tooth and denticle multi-head taxonomy contracts, including

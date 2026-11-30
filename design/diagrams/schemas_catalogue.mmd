@@ -1,0 +1,100 @@
+classDiagram
+    direction LR
+
+    class CatalogueIdentity {
+        site: Identifier
+        ssid: Identifier
+        ffid: Identifier
+        roiid: Identifier
+        objid: Identifier
+    }
+
+    class BoundingBox {
+        x1: int
+        y1: int
+        x2: int
+        y2: int
+    }
+
+    class ProcessingProvenance {
+        producer_kind: ProducerKind
+        producer_id: Identifier
+        revision_id: Identifier
+        recorded_at: datetime
+        model_id: Identifier?
+        inference_parameter_hash: Checksum?
+        parent_revision_id: Identifier?
+        prefect_flow_run_id: str?
+        prefect_task_run_id: str?
+    }
+
+    class MarkedRevision {
+        entity_id: Identifier
+        mark: int
+        action: CatalogueAction
+        provenance: ProcessingProvenance
+    }
+
+    class RoiCatalogueRecord {
+        identity: CatalogueIdentity
+        bbox: BoundingBox?
+    }
+
+    class RoiStateRef {
+        identity: CatalogueIdentity
+        roi_revision_id: Identifier
+        roi_mark: int
+        bbox: BoundingBox
+    }
+
+    class CanonicalPublication {
+        identity: CatalogueIdentity
+        roi_mark: int
+        roi_mask_mark: int?
+        mask_sha256: Checksum?
+        provenance: ProcessingProvenance
+    }
+
+    class ProducerKind {
+        <<enumeration>>
+        inference
+        human
+        system
+    }
+    class CatalogueAction {
+        <<enumeration>>
+        inferred
+        accepted
+        corrected
+        created
+        deleted
+        split
+        merged
+    }
+    class RecordType {
+        <<enumeration>>
+        roi_state
+        mask_state
+        mask_features
+        morphotype_tooth
+        morphotype_denticle
+        canonical_publication
+    }
+
+    MarkedRevision <|-- RoiCatalogueRecord
+    MarkedRevision --> ProcessingProvenance
+    MarkedRevision --> CatalogueAction
+    ProcessingProvenance --> ProducerKind
+    RoiCatalogueRecord --> CatalogueIdentity
+    RoiCatalogueRecord --> BoundingBox
+    RoiStateRef --> CatalogueIdentity
+    RoiStateRef --> BoundingBox
+    CanonicalPublication --> CatalogueIdentity
+    CanonicalPublication --> ProcessingProvenance
+
+    class S3ObjectRef {
+        bucket: Identifier
+        key: str
+        checksum_sha256: Checksum?
+        media_type: str?
+    }

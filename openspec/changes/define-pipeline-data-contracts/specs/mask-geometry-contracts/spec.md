@@ -11,9 +11,9 @@ relate to it.
 
 ### Requirement: Mask geometry is anchored to fullframe coordinates
 The system SHALL record each mask as a binary bitmap over its tight box in the
-full-resolution fullframe pixel grid of one `ffid`. The box SHALL be
-`mx1`, `my1`, `mx2`, `my2` using the ROI convention: top-left inclusive,
-bottom-right exclusive. Mask geometry SHALL NOT reference an ROI crop or
+full-resolution fullframe pixel grid of one `ffid`. The box, called the
+`mbox`, SHALL be stored in columns `x1`, `y1`, `x2`, `y2` with the ROI
+convention: top-left inclusive, bottom-right exclusive. Mask geometry SHALL NOT reference an ROI crop or
 `roi_coords`.
 
 #### Scenario: Mask box is tight
@@ -33,7 +33,7 @@ bottom-right exclusive. Mask geometry SHALL NOT reference an ROI crop or
 The system SHALL encode the mask bitmap within its tight box as COCO
 compressed RLE: column-major runs beginning with a background run, serialized
 as the pycocotools compressed `counts` string, with size
-`[my2 - my1, mx2 - mx1]`. An empty mask SHALL NOT be recorded as geometry.
+`[y2 - y1, x2 - x1]` of the `mbox`. An empty mask SHALL NOT be recorded as geometry.
 
 #### Scenario: Geometry decodes losslessly
 - **WHEN** a mask bitmap is encoded and then decoded with pycocotools
@@ -58,7 +58,7 @@ before hashing or storing it.
 
 ### Requirement: Mask identity derives from canonical geometry
 The system SHALL compute `mask_sha256` as the SHA-256 of the UTF-8 string
-`coco_rle:v1|{ffid}|{mx1}|{my1}|{mx2}|{my2}|{rle}`, with decimal integers
+`coco_rle:v1|{ffid}|{x1}|{y1}|{x2}|{y2}|{rle}` over the `mbox`, with decimal integers
 and `rle` the compressed COCO RLE string. `mask_hash` SHALL be the first eight
 hexadecimal characters of `mask_sha256`.
 
@@ -74,10 +74,10 @@ hexadecimal characters of `mask_sha256`.
 ### Requirement: Mask geometry is a content-addressed columnar table
 The system SHALL store mask geometry in an append-only `mask_geometry` table
 with one row per `mask_sha256`, holding `mask_hash`, `site`, `ssid`, `ffid`,
-`mx1`, `my1`, `mx2`, `my2`, `area_px`, `encoding`, and `rle`. `rle`
-SHALL be a string column holding the compressed COCO RLE `counts` string, compressed
-with zstd, and SHALL NOT hold integer lists or pre-compressed blobs. Writes
-SHALL insert only absent keys.
+the `mbox` (`x1`, `y1`, `x2`, `y2`), `area_px`, `encoding`, and `rle`, a
+zstd-compressed string column of the compressed COCO RLE `counts` string. Writes
+SHALL append only absent keys, and readers SHALL collapse rows sharing a
+`mask_sha256`. The table is not a provenance kind.
 
 #### Scenario: Integer-list RLE is refused by the table
 - **WHEN** a writer submits `rle` as an integer list or binary blob
@@ -87,6 +87,10 @@ SHALL insert only absent keys.
 - **WHEN** a mask whose `mask_sha256` already exists is recorded again
 - **THEN** the system SHALL verify the stored canonical string is identical
   and SHALL NOT append a second geometry row
+
+#### Scenario: Concurrent writers append the same geometry
+- **WHEN** two writers both find a `mask_sha256` absent and both append it
+- **THEN** readers SHALL see one geometry row for that `mask_sha256`
 
 #### Scenario: Hash prefix collision is detected
 - **WHEN** two different geometries share a `mask_hash`
@@ -113,7 +117,7 @@ state when one exists.
 ### Requirement: Mask products derive from mask geometry
 Mask geometry SHALL be the authority for mask-derived products (`mask.png`,
 `masked.png`, ROI heightmap arrays, and their canonical copies). Products for
-an ROI crop SHALL be rendered by shifting the geometry by `(mx1 - x1, my1 - y1)`
+an ROI crop SHALL be rendered by shifting the geometry by `(mbox.x1 - crop.x1, mbox.y1 - crop.y1)`
 and clipping it to the crop, and SHALL be regenerable from the catalogue.
 
 #### Scenario: Regenerated mask PNG matches geometry

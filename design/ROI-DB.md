@@ -11,34 +11,54 @@ storage keys are summarized in `design/S3-STRUCTURE.md`.
 
 | Store | Holds | Authority for |
 |---|---|---|
-| SQL/OLTP (Improv-supported backend) | sites, samples, slide sections, instruments, imaging configurations, datasets, **fullframe (`ffid`) registrations**, ingest tasks, Label Studio dispatch/import ledger | reference and operational state |
-| Improv columnar store | append-only provenance log, image records, **index tables** below | ROI, mask, feature, morphotype, and object-association history |
-| S3 | fullframes, canonical ROI products, and the `roi_staging/` cache | binary assets only, addressed by ids, `roi_coords`, and `mask_hash` |
+| SQL/OLTP (Improv-supported backend) | sites, samples, slide sections, instruments, imaging configurations, datasets, **fullframe (`ffid`) registrations**, ingest tasks, Label Studio dispatch/import ledger, **`object_link`** exceptions | reference and operational state; exceptional ROI-object links |
+| Improv columnar store (local DuckDB + Parquet, not on S3) | image records (fullframes, ROIs as child images), the append-only **`provenance`** log (one `kind` per record type), one **index table per kind**, and `mask_geometry` | ROI, mask, feature, and morphotype history |
+| S3 | fullframes, canonical ROI products, and the `roi_staging/` cache | image data only (no catalogue tables), addressed by ids, `roi_coords`, and `mask_hash` |
 
 SQL never overwrites scientific state; the columnar store never becomes the
 authority for registrations. Columnar rows repeat `site`, `ssid`, and `ffid` so
 scientific queries need no SQL join.
 
-## Improv: provenance log + index tables
+## Improv: provenance log plus one index table per kind
 
-Improv's append-only **provenance table** stores every typed pipeline payload
-(the Pydantic record as written), its configuration, checksums, and execution
-provenance. Each row carries a **`record_type`** discriminator naming the
-payload kind (`roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`,
-`morphotype_denticle`, `object_association`, `canonical_publication`), so the
-log can be filtered and
-replayed by type.
+Scientific records follow Improv's batch-producer model
+([WHOIGit/improv](https://github.com/WHOIGit/improv)):
 
-Queryable fields are projected into one **index table per record type**. The
-table itself identifies the type, so index tables need no `record_type`
-column. Writers append; nothing is updated in place. Current state is the row
-with the highest applicable mark (`roi_mark`, `roi_mask_mark`), taken among
-human rows when any exist so later inference never overrides review, or, for
-records without their own mark, the latest row for the revision they target
-(for morphotypes, the latest human row when any exists).
+- **`images`**: one Improv image record per fullframe, and one per ROI as a
+  child image (`parent_image_id` = `ffid`, `roi_index` = ROI number). ROI
+  boxes are not kept on the image record; they live in `roi_state`.
+- **`provenance`**: one append-only envelope per scientific record. It is the
+  authoritative record of its revision.
 
-Splitting by type keeps each table dense: the record families share only the
-common columns below, and tooth and denticle heads are disjoint column sets.
+  | Envelope field | ichthyoflow value |
+  |---|---|
+  | `image_id` | the `roiid` the record concerns |
+  | `kind` | record type: `roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`, `morphotype_denticle`, `canonical_publication` |
+  | `source` | `producer_id` (model id, reviewer, or `system`) |
+  | `timestamp` | `recorded_at`, the event time, fixed before the first write attempt |
+  | `data` | the full typed Pydantic payload, its `config`, and checksums |
+  | `data_hash`, `written_at` | stamped by Improv at write |
+
+- **Index tables**: one Improv provenance plugin per kind, with an index
+  table named after the kind. Each row is a deterministic projection of one
+  envelope: the kind's queryable columns (below), the common columns, and
+  the envelope's `data_hash`, which leads back to the payload.
+
+Writers append the envelope and the index row together; nothing is updated
+in place. Readers deduplicate envelopes on (`image_id`, `kind`, `source`,
+`data_hash`) and index rows on their full tuple, so a retry that resends
+byte-identical data collapses to one record. That is why `revision_id`,
+`recorded_at`, and every other payload field are fixed before a write is
+first attempted. Prefect keeps its own execution logs; payloads link to them
+by `prefect_flow_run_id` / `prefect_task_run_id`.
+Current state is read from the index tables: the row with the highest
+applicable mark (`roi_mark`, `roi_mask_mark`), taken among human rows when
+any exist so later inference never overrides review, or, for records without
+their own mark, the latest row for the revision they target (for
+morphotypes, the latest human row when any exists).
+
+Splitting index tables by kind keeps each one dense: the record families share
+only the common columns below, and tooth and denticle heads are disjoint column sets.
 
 ## Recipes, not staging keys
 
@@ -51,7 +71,7 @@ data, and its key spells out the recipe:
 | `chip.png`, `heightmap.npy` | `ffid` + ROI number + `roi_coords` (from the `roi_state` box) |
 | `mask.png`, `masked.png`, `heightmap_masked.npy` | the above + `mask_sha256` |
 
-No index table holds a `roi_staging/` key. Staging can be wiped and is
+No envelope or index row holds a `roi_staging/` key. Staging can be wiped and is
 rebuilt on demand. A change to rendering rules bumps the renderer version
 (`roi_staging/v{renderer_version}/`), so new renders never share keys with old ones
 and the old renderer version is deleted later as one prefix. Targets for
@@ -68,7 +88,7 @@ rollback.
 
 ## Auxiliary `ffid` table (fullframe registration)
 
-Every index row references an `ffid` registered in SQL before any scientific
+Every record-type row references an `ffid` registered in SQL before any scientific
 product is written (`site → sample → ssid → ffid`). The registration binds the
 `ffid` to its `ssid` and acquisition context. Until the SQL store exists, the
 interim catalogues `ffids.csv` / `ffids-keila.csv` play this role:
@@ -90,8 +110,30 @@ interim catalogues `ffids.csv` / `ffids-keila.csv` play this role:
 | Identity | `site`, `ssid`, `ffid`, `roiid`, `objid` (as applicable) |
 | Revision | `revision_id`, `parent_revision_id`, `action` (`inferred`, `accepted`, `corrected`, `created`, `deleted`, `split`, `merged`) |
 | Provenance | `producer_kind` (`inference`, `human`, `system`), `producer_id`, `recorded_at`, `model_id`, `inference_parameter_hash`, `prefect_flow_run_id`, `prefect_task_run_id` |
+| Envelope link | `data_hash` of the provenance envelope; the full payload and `config` (json + checksums) live in its `data` |
 
-## Index tables
+## ROI ↔ object: implied by the number, exceptions in SQL
+
+ROI `n` depicts `{ssid}__obj{n:05}`, and re-imaged ROIs adopt the matched
+object's number, so the usual one-to-one association needs no record. Split
+and merge lineage lives in `roi_state` (`action` `split`/`merged` with
+`parent_revision_id`). The rare exceptions are append-only rows in the SQL
+**`object_link`** table:
+
+| Columns | Notes |
+|---|---|
+| `link_id` | key |
+| `roiid`, `objid` | `objid` must belong to the ROI's `ssid`; unique per pair among current links |
+| `kind` | `additional_object` (inseparable objects in one ROI), `reassigned` (published ROI found to depict another object), `canonical` (non-default canonical ROI; at most one current per `objid`) |
+| `decided_by`, `decided_at`, `review_ref` | who decided it and the review it came from |
+| `supersedes_link_id` | earlier link this one replaces; superseded rows are kept |
+
+An ROI's objects are its `reassigned` target (or `obj{n}`) plus any
+`additional_object` links. An object's canonical ROI is its current
+`canonical` link, otherwise its ROI with a `canonical_publication` on the most
+recently registered FFID.
+
+## Index tables (one per provenance kind)
 
 ### `roi_state`
 Writers: **Process A** detection (inference) and ROI review import (human).
@@ -105,16 +147,17 @@ Schema: `RoiRevisionInput` → `RoiCatalogueRecord`.
 | `confidence` | detection confidence when included; null for human states |
 
 ### `mask_geometry`
-Writer: **Process B1** (inference and mask review import), insert-if-absent.
-Content-addressed; one row per distinct mask; no provenance (that lives on
-`mask_state`). See `mask-geometry-contracts`.
+Writer: **Process B1** (inference and mask review import), append-if-absent,
+deduplicated on `mask_sha256` at read. Not a provenance kind and not an index
+table: content-addressed, one row per distinct mask, no provenance (that
+lives on `mask_state`). See `mask-geometry-contracts`.
 
 | Columns | Notes |
 |---|---|
-| `mask_sha256` | key; SHA-256 of `coco_rle:v1\|{ffid}\|{mx1}\|{my1}\|{mx2}\|{my2}\|{rle}` |
+| `mask_sha256` | key; SHA-256 of `coco_rle:v1\|{ffid}\|{x1}\|{y1}\|{x2}\|{y2}\|{rle} (`x1`…`y2` of the `mbox`)` |
 | `mask_hash` | first 8 hex; used in `mask-{mask_hash}/` staging keys |
 | `site`, `ssid`, `ffid` | denormalized identity |
-| `mx1`, `my1`, `mx2`, `my2` | tight box in fullframe pixels |
+| `x1`, `y1`, `x2`, `y2` | the `mbox`: tight mask box in fullframe pixels, same convention as `roi_state` |
 | `area_px` | set-pixel count |
 | `encoding` | `coco_rle:v1` |
 | `rle` | compressed COCO RLE string, zstd-compressed string column |
@@ -140,7 +183,7 @@ Writer: **Process B1** feature extraction. Schema: `FeatureExtractionResult`.
 | Columns | Notes |
 |---|---|
 | `mask_revision_id`, `mask_sha256` | mask state and geometry the features were derived from |
-| `features` | open dictionary; kept in the provenance payload until the feature vocabulary settles, then projected into stable columns |
+| `features` | open dictionary; kept in `payload` until the feature vocabulary settles, then projected into stable columns |
 
 ### `morphotype_tooth` and `morphotype_denticle`
 Writers: **Process B2** classification (inference) and morphotype review
@@ -156,16 +199,6 @@ import (human). Schemas: `MorphotypeInferenceResult`, `HumanMorphotypeAnnotation
 | `full_inference` | full output JSON (inference only) |
 | `embedding`, `embedding_model_id`, `embedding_dtype` | pre-classification embedding (inference only) |
 
-### `object_association`
-Writer: not yet assigned to a process (ROI review import for multi-object
-ROIs and splits; later cross-image object matching).
-
-| Columns | Notes |
-|---|---|
-| `roiid`, `objid` | association; usually one-to-one, exceptionally several `objid` per ROI |
-| canonical flag | marks the canonical ROI for an object |
-| lineage links | predecessor/successor ROIs for splits and merges |
-
 ### `canonical_publication`
 Writer: the canonical publishing step (`publish_canonical`). Schema:
 `CanonicalPublication`.
@@ -180,7 +213,7 @@ Writer: the canonical publishing step (`publish_canonical`). Schema:
 
 ## Open items
 
-- `object_association` has no owning process or schema yet.
+- `object_link` has no Pydantic/SQL model yet (task 1.4).
 - `mask_features` columns stay inside the provenance payload until the
   feature vocabulary is settled.
 - Batched materialization (per `ffid`, and later over chunked

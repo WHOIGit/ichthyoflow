@@ -7,7 +7,7 @@
 - [ ] 1.3 Implement fullframe, ROI-chip, hash-addressed mask, canonical-object, and special-object S3-key builders; verify generated keys match the agreed storage structure.
 - [ ] 1.3b Port `order_localizations` from `../roi_numbering.py` (and its tests from `../test_roi_numbering.py`) into the package and build ROI-number assignment on it (next free number per fullframe, AutoMorph series offset, no reuse after deletion or split); verify the spec's reading-order and continuation scenarios.
 - [ ] 1.3c Implement cross-image object matching for a new FFID of an existing slide section: wrap `localize_approx` from `reverse-localization/src/reverse_localization/approx_localize.py` with pixel-size rescaling, fit a similarity transform with outlier rejection, map object boxes, match new ROIs at IoU >= 0.5, and queue uncertain, many-to-one, and missed-object cases for review; verify matched ROIs adopt object numbers, unmatched ROIs continue from the slide section's next free number, and a shifted/rotated synthetic reimaging recovers every association.
-- [ ] 1.4 Implement ROI-to-object association records, including the exceptional multi-object ROI case; verify a normal association and two independently linked objects can be persisted without overwriting history.
+- [ ] 1.4 Implement object resolution: `objid` defaults to `obj{n}` of the ROI number, with exceptions read from the SQL `object_link` table (`additional_object`, `reassigned`, `canonical`, append-only with supersession); verify a default ROI writes no record, a multi-object ROI resolves both objects, a late `reassigned` link keeps the `roiid`, a second current canonical link is rejected, and the canonical default picks the most recently registered published FFID.
 
 ## 2. Process schema modules
 
@@ -25,17 +25,17 @@
 
 ## 4. Catalogue and Improv integration
 
-- [ ] 4.1 Implement append-only catalogue writers and readers for ROI state, mask state, object associations, canonical-object selections, and lineage edges; verify current state resolves from the highest applicable mark, with human states outranking later inference states, without mutating prior rows.
+- [ ] 4.1 Implement append-only catalogue writers and readers for ROI state (including split/merge parent revisions) and mask state; verify current state resolves from the highest applicable mark, with human states outranking later inference states, without mutating prior rows.
 - [ ] 4.1b Implement the optional skip flag that excludes FFIDs with human ROI, mask, or morphotype states from detection, mask, and morphotype inference; verify that without it inference on human-annotated FFIDs (including morphotype revisions) is appended but does not become current, and that with it those FFIDs are reported as skipped.
 - [ ] 4.1c Skip ROI heightmap products with a logged error when the fullframe heightmap shape differs from the fullframe; verify chips and mask products are still produced.
-- [ ] 4.2 Register Improv image, provenance, and index tables for pipeline products and query projections, with `record_type` on provenance rows and one index table per record type (`roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`, `morphotype_denticle`, `object_association`, `canonical_publication`); verify a round trip preserves full provenance payloads, `record_type`, registered `site`/`ssid`/`ffid` identifiers, and indexed fields.
+- [ ] 4.2 Write scientific records as Improv provenance envelopes (`kind` = record type, `image_id` = `roiid`, full typed payload with config/checksums in `data`), register ROI image records under their `ffid`, and implement one Improv plugin index table per kind (`roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`, `morphotype_denticle`, `canonical_publication`) with common columns, queryable fields, and `data_hash`; verify a round trip preserves the payload, registered `site`/`ssid`/`ffid` identifiers, and queryable fields, that an index row resolves to its envelope, and that a retried write with a fixed payload deduplicates to one envelope and one index row.
 - [ ] 4.3 Implement full-checksum collision detection for abbreviated mask-hash S3 paths; verify a conflicting eight-character prefix cannot silently overwrite a different mask.
 
 ## 4a. Mask geometry
 
-- [ ] 4a.1 Implement COCO RLE mask geometry encode/decode over a tight fullframe box (`mx1`, `my1`, `mx2`, `my2`); verify lossless round trips, tight-box detection, and rejection of empty masks.
+- [ ] 4a.1 Implement COCO RLE mask geometry encode/decode over a tight fullframe box (the `mbox`, columns `x1`, `y1`, `x2`, `y2`); verify lossless round trips, tight-box detection, and rejection of empty masks.
 - [ ] 4a.1b Normalize all mask inputs (bitmaps, PNGs, integer-list COCO RLE, full-image COCO RLE, Label Studio brush RLE) to compressed COCO RLE over the tight box; verify each input form of one mask yields the same `rle` string and `mask_sha256`.
-- [ ] 4a.2 Implement canonical `mask_sha256` / `mask_hash` derivation from `coco_rle:v1|{ffid}|{mx1}|{my1}|{mx2}|{my2}|{rle}`; verify identical bitmaps from PNG, inference, and Label Studio sources share one hash and a bbox edit leaves it unchanged.
+- [ ] 4a.2 Implement canonical `mask_sha256` / `mask_hash` derivation from `coco_rle:v1|{ffid}|{x1}|{y1}|{x2}|{y2}|{rle}`; verify identical bitmaps from PNG, inference, and Label Studio sources share one hash and a bbox edit leaves it unchanged.
 - [ ] 4a.3 Register the append-only `mask_geometry` table with a zstd-compressed string `rle` column (compressed COCO RLE only) and insert-if-absent writes; verify verifying an unchanged mask appends a state row but no geometry row, and full-checksum mismatches are rejected.
 - [ ] 4a.4 Render `mask.png`, `masked.png`, and ROI heightmap arrays from geometry for a given `roi_coords` crop; verify regenerated products match the decoded geometry pixel for pixel, including clipping of out-of-crop pixels.
 - [ ] 4a.5 Implement Label Studio brush RLE ↔ COCO geometry conversion; verify non-square asymmetric masks round-trip to the same `mask_sha256`, axis order is preserved, and reduced-resolution task images are rejected.

@@ -62,14 +62,13 @@ class CatalogueAction(StrEnum):
 
 
 class RecordType(StrEnum):
-    """Payload kinds in the provenance log; each has its own index table."""
+    """Scientific record kinds; each has its own append-only columnar table."""
 
     ROI_STATE = "roi_state"
     MASK_STATE = "mask_state"
     MASK_FEATURES = "mask_features"
     MORPHOTYPE_TOOTH = "morphotype_tooth"
     MORPHOTYPE_DENTICLE = "morphotype_denticle"
-    OBJECT_ASSOCIATION = "object_association"
     CANONICAL_PUBLICATION = "canonical_publication"
 
 
