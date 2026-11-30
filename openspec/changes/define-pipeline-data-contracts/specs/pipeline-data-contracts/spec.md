@@ -98,6 +98,86 @@ system SHALL form `roiid = {ffid}__roi{n:05}` and `objid = {ssid}__obj{n:05}`.
 - **WHEN** a legacy FFID ends in `_z200x`, `_Z200x`, or `_Z200`
 - **THEN** the normalized `zoom` SHALL be `Z200`
 
+### Requirement: ROI numbers adopt historic AutoMorph object numbers
+When an ROI of a fullframe corresponds to a historic AutoMorph object of the
+same export image, the system SHALL use that AutoMorph object number as the
+ROI number `n` of its `roiid` and initial `objid`. This applies whether or not
+the object was coded in the gsheets; the gsheets refer to objects by their
+AutoMorph number (`..._objNNNNN_...`). ROI numbers MAY therefore have gaps.
+An ROI with no AutoMorph counterpart SHALL be numbered after the end of the
+fullframe's AutoMorph series, whose length is the full count of AutoMorph
+ROIs in the export's `rois_unlabeled/` folder (most AutoMorph ROIs are junk
+and are not in the gsheets), continuing sequentially from there in ROI
+reading order. Fullframes with no AutoMorph history SHALL number ROIs from 1
+in ROI reading order.
+
+Correspondence is decided by these rules, applied together:
+- overlap: the ROI's best-overlapping AutoMorph object, at IoU >= 0.5;
+- containment: the ROI lies entirely inside an AutoMorph object's raw box
+  and no other verified ROI lies inside that box;
+- single candidate: a gsheet-coded tooth or denticle object (Z1.1/Z1.2) with
+  no association, overlapped by exactly one verified ROI that has no
+  association, corresponds to that ROI.
+An ROI is resolved when its associations name exactly one object and no other
+ROI names that object. Where more than one AutoMorph object or gsheet entry competes
+for an ROI (overlapping objects, duplicate gsheet rows), the candidate with
+the more complete gsheet coding SHALL win. Ambiguous cases SHALL be decided by
+a human reviewer; the review workflow is not yet defined. A reviewer MAY
+decide that one AutoMorph object spans several verified ROIs; those ROIs then
+keep their own numbers, and each ROI's provenance record SHALL name the object
+in an `automorph_roi_association` column. A reviewer MAY also flag an
+AutoMorph object as a potentially missed ROI that still needs verifying. Until an FFID's
+correspondences are decided, its `roiid`s, `roi_chips` and
+`fullframe_annotated` products SHALL NOT be published.
+
+#### Scenario: Gsheet-coded AutoMorph object keeps its number
+- **WHEN** a hand-verified ROI on an FFID corresponds to AutoMorph object 290
+  of its export, coded in a gsheet as `..._obj00290_plane000.tif`
+- **THEN** its `roiid` SHALL end in `__roi00290`
+
+#### Scenario: New ROI is numbered after the AutoMorph series
+- **WHEN** an FFID's export has 1178 AutoMorph ROIs and a hand-drawn ROI has
+  no AutoMorph counterpart
+- **THEN** it SHALL be numbered 1179 or higher
+
+### Requirement: New ROI numbers follow sweep-line reading order
+The system SHALL number a batch of new ROIs of one fullframe consecutively
+from its next free number, in ROI reading order (reference implementation:
+`order_localizations` in `~/Projects/SIBERT/roi_numbering.py`). Reading order sweeps the boxes
+by top edge `y1`. A box starting above the current row band's bottom edge
+joins the band and extends it downward; otherwise it starts a new band. Each
+band is ordered left to right by `x1` before the next band. Ties keep input
+order. Boxes of zero height SHALL be rejected.
+
+#### Scenario: Row bands are numbered left to right, top to bottom
+- **WHEN** a fullframe with no AutoMorph history receives ROIs with boxes
+  (`x1`, `y1`, height) A (70, 0, 20), B (10, 5, 10), C (80, 50, 10), and
+  D (20, 45, 10)
+- **THEN** B, A, D, and C SHALL be numbered 1, 2, 3, and 4
+
+#### Scenario: Vertically chained overlaps share one row band
+- **WHEN** boxes A (10, 0, 10), B (50, 8, 10), and C (90, 16, 10) each
+  overlap the next vertically and box D (0, 26, 5) starts below them
+- **THEN** A, B, C, and D SHALL be numbered in that order, even though C does
+  not overlap A
+
+#### Scenario: Touching boxes start a new row band
+- **WHEN** box A (90, 0, 10) ends at row 10 and box B (0, 10, 10) starts there
+- **THEN** A SHALL be numbered before B
+
+### Requirement: ROI numbers are never reused
+A fullframe's next free ROI number SHALL be 1 when it has no ROIs and no
+AutoMorph history, the AutoMorph series length plus 1 for its first new ROIs
+when it has AutoMorph history, and otherwise one more than the highest ROI
+number ever assigned on it. An assigned ROI number SHALL NOT change and SHALL
+NOT be reused, even after the ROI is deleted or split; ROIs created later,
+including the products of a split, SHALL be numbered as a new batch.
+
+#### Scenario: Later ROIs continue after the highest assigned number
+- **WHEN** a fullframe's ROIs were numbered 1 to 12, ROI 12 was deleted, and
+  human review adds two ROIs
+- **THEN** the new ROIs SHALL be numbered 13 and 14 in ROI reading order
+
 ### Requirement: Legacy sample names decompose into sample parts
 When registering legacy imagery, the system SHALL derive the sample-part
 fields from the legacy site and sample names. A legacy site is either
