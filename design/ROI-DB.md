@@ -175,6 +175,8 @@ Writer: the canonical publishing step (`publish_canonical`). Schema:
 | `roiid` | ROI whose canonical products were written |
 | `roi_mark` | published ROI state |
 | `roi_mask_mark`, `mask_sha256` | published mask state, when mask products were published (both or neither) |
+| canonical crop `roi_coords`, padding rule | padded crop the canonical files cover (currently `avg10`) |
+| product checksums | key and SHA-256 of every canonical file written (also set as S3 object metadata) |
 
 ## Open items
 

@@ -28,7 +28,7 @@
 - [ ] 4.1 Implement append-only catalogue writers and readers for ROI state, mask state, object associations, canonical-object selections, and lineage edges; verify current state resolves from the highest applicable mark, with human states outranking later inference states, without mutating prior rows.
 - [ ] 4.1b Implement the optional skip flag that excludes FFIDs with human ROI, mask, or morphotype states from detection, mask, and morphotype inference; verify that without it inference on human-annotated FFIDs (including morphotype revisions) is appended but does not become current, and that with it those FFIDs are reported as skipped.
 - [ ] 4.1c Skip ROI heightmap products with a logged error when the fullframe heightmap shape differs from the fullframe; verify chips and mask products are still produced.
-- [ ] 4.2 Register Improv image, provenance, and index tables for pipeline products and query projections, with `record_type` on provenance rows and one index table per record type (`roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`, `morphotype_denticle`, `object_association`); verify a round trip preserves full provenance payloads, `record_type`, registered `site`/`ssid`/`ffid` identifiers, and indexed fields.
+- [ ] 4.2 Register Improv image, provenance, and index tables for pipeline products and query projections, with `record_type` on provenance rows and one index table per record type (`roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`, `morphotype_denticle`, `object_association`, `canonical_publication`); verify a round trip preserves full provenance payloads, `record_type`, registered `site`/`ssid`/`ffid` identifiers, and indexed fields.
 - [ ] 4.3 Implement full-checksum collision detection for abbreviated mask-hash S3 paths; verify a conflicting eight-character prefix cannot silently overwrite a different mask.
 
 ## 4a. Mask geometry
@@ -44,7 +44,7 @@
 
 - [ ] 4b.1 Implement staging-key derivation from recipes (renderer version, `site`, `ffid`, ROI number, `roi_coords`, optional `mask_sha256`, product); verify keys match `design/S3-STRUCTURE.md` and that no catalogue record stores a staging key.
 - [ ] 4b.2 Implement the batched materialization step that checks `roi_staging/`, renders missing products grouped by `ffid`, and returns S3 references; verify existing products are reused, each fullframe is read once per batch, a wiped staging area is rebuilt at the same keys, products of an earlier renderer version are never reused, and results record the renderer version they read.
-- [ ] 4b.3 Implement `canonical_publication` records and canonical product writes; verify republishing appends a record and an earlier publication can be re-rendered into staging from its marks.
+- [ ] 4b.3 Implement `canonical_publication` records and canonical product writes over the `avg10` padded canonical crop (`q = (0.1w + 0.1h)/4` per side, halves up, clipped to the fullframe), recording its `roi_coords` and padding rule; record the key and SHA-256 of every canonical file and set it as S3 object metadata; verify the spec's padding and edge-clipping examples, that inference still reads the tight box, that republishing appends a record, checksums match the written bytes, and an earlier publication can be re-rendered into staging from its marks.
 
 ## 5. Prefect automated flows
 
@@ -56,6 +56,7 @@
 ## 6. Label Studio review flows
 
 - [ ] 6.1 Implement asynchronous ROI review-task creation and export import through the SQL review ledger; verify accepted, corrected, created, deleted, and multi-object outcomes append the appropriate ROI history.
+- [ ] 6.1b Implement Label Studio box conversion through full-resolution width/height with nearest-pixel (halves up) rounding, keeping the dispatched box when every imported edge is within 2 px; verify odd-sized fullframes round-trip exactly, class-only edits keep `roi_coords`, and a 3 px edit is kept.
 - [ ] 6.2 Implement asynchronous mask review-task creation and export import through the SQL review ledger; verify a human-corrected mask appends a parent-linked revision and a new mask mark.
 - [ ] 6.3 Implement asynchronous morphotype review-task creation and export import through the SQL review ledger; verify the human result links to its inference seed and stores no confidence values.
 

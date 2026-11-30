@@ -434,6 +434,28 @@ and SHALL encode it as lossy WebP at quality 90.
 - **WHEN** a 19990 x 18242 fullframe is rendered for Label Studio
 - **THEN** its `.labelstudio.webp` SHALL be 9995 x 9121 pixels
 
+### Requirement: Label Studio boxes convert through full-resolution size
+The system SHALL convert between fullframe pixel boxes and Label Studio
+percentage boxes using the full-resolution width and height, never the
+WebP rendition's size, rounding imported edges to the nearest pixel with
+halves rounded up. An imported box whose every edge is within 2 pixels of
+the dispatched ROI state's box SHALL keep the dispatched box exactly.
+
+#### Scenario: Odd-sized fullframe round-trips exactly
+- **WHEN** a box with `x1` 10001 on a 19991-pixel-wide fullframe is exported
+  to Label Studio and imported unchanged
+- **THEN** the imported `x1` SHALL be 10001
+
+#### Scenario: Sub-pixel drift keeps the original box
+- **WHEN** a reviewer changes only an ROI's class and the imported box differs
+  from the dispatched box by at most 2 pixels on each edge
+- **THEN** the new ROI state SHALL carry the dispatched box, so its
+  `roi_coords` and staging key are unchanged
+
+#### Scenario: A real box edit is kept
+- **WHEN** an imported box moves one edge by 3 pixels or more
+- **THEN** the new ROI state SHALL carry the imported box
+
 ### Requirement: Annotated fullframes are derived review renditions
 The system SHALL store annotated fullframes at
 `fullframe_annotated/{site}/{ffid}.annotated.jpg`, rendered from the
@@ -504,13 +526,36 @@ segments.
   `roi_chips/TN449-3GC/TN449-3GC__104-106cm__N1of1/TN449-3GC__104-106cm__N1of1_Z200__roi00001.chip.png`
 - **AND** its `objid` SHALL be resolved from the catalogue
 
+### Requirement: Canonical ROI products use a padded crop
+Canonical ROI products SHALL cover the ROI's canonical crop: its box of
+width `w` and height `h` grown by `q = (0.1 * w + 0.1 * h) / 4` pixels on
+every side, rounded to the nearest pixel with halves rounded up, then clipped
+to the fullframe. The catalogue SHALL keep the tight box; padding SHALL be a
+canonical rendering rule, identified as `avg10`. Inference and other
+pixel-reading tasks SHALL read the unpadded box.
+
+#### Scenario: Padding averages ten percent of width and height
+- **WHEN** an ROI's box is `(100, 60, 200, 120)`, so `w` is 100 and `h` is 60
+- **THEN** `q` SHALL be 4 and its canonical crop SHALL be `(96, 56, 204, 124)`,
+  10% wider and taller on average than the box
+
+#### Scenario: Padding is clipped at the fullframe edge
+- **WHEN** an ROI's box is `(2, 10, 102, 70)`
+- **THEN** its canonical crop SHALL be `(0, 6, 106, 74)`
+
+#### Scenario: Inference reads the tight box
+- **WHEN** a morphotype target is materialized for an ROI with box
+  `(100, 60, 200, 120)`
+- **THEN** its staged chip SHALL be the `(100, 60, 200, 120)` crop, not the
+  canonical crop
+
 ### Requirement: Canonical ROI heightmaps are three-decimal CSV
 The system SHALL write canonical ROI heightmap products
 (`{roiid}.heightmap.csv` and `{roiid}.heightmap_masked.csv`) as plain-text CSV
 in the same form as the instrument height export: one line per pixel row,
 one comma-separated value per pixel column, no header, every value formatted
-to exactly three decimal places. Each CSV SHALL cover the ROI bounding box of
-the fullframe heightmap. `{roiid}.heightmap.csv` SHALL carry the heightmap
+to exactly three decimal places. Each CSV SHALL cover the ROI's canonical
+crop of the fullframe heightmap. `{roiid}.heightmap.csv` SHALL carry the heightmap
 values unchanged, including `-1.000` for pixels without data.
 `{roiid}.heightmap_masked.csv` SHALL carry the same values inside the mask
 and `0.000` for every pixel outside the mask.
@@ -530,7 +575,8 @@ and `0.000` for every pixel outside the mask.
 The system SHALL encode an ROI crop as `roi_coords`, a concatenation of four
 zero-padded four-digit hexadecimal coordinate values in `x1`, `y1`, `x2`,
 `y2` order. Coordinates SHALL use top-left-inclusive and
-bottom-right-exclusive pixels. Working ROI states SHALL be stored beneath
+bottom-right-exclusive pixels. Any crop of an ROI (its box, its canonical
+crop, or another requested crop) SHALL be staged beneath
 `roi_staging/v{renderer_version}/{site}/{ffid}/roi{n:05}/{roi_coords}/`, and the
 staging chip key SHALL be that directory followed by `chip.png`.
 
@@ -546,8 +592,8 @@ staging chip key SHALL be that directory followed by `chip.png`.
 
 ### Requirement: ROI staging is a rebuildable cache of catalogue recipes
 The system SHALL treat `roi_staging/` as an ephemeral cache. Every staged
-product SHALL be derivable from catalogue records alone: the fullframe of its
-`ffid`, its ROI number and `roi_coords`, and for mask products its
+product SHALL be derivable from its key and catalogue data: the fullframe of
+its `ffid`, its crop `roi_coords`, and for mask products the geometry of its
 `mask_sha256`. The catalogue SHALL NOT store staging keys. Staging MAY be
 deleted in whole or in part and SHALL be rebuilt on demand.
 
@@ -556,6 +602,12 @@ deleted in whole or in part and SHALL be rebuilt on demand.
 - **THEN** the system SHALL render it from the catalogue at the key derived
   from the current renderer version, `site`, `ffid`, ROI number, and
   `roi_coords`
+
+#### Scenario: Requested crops are staged without catalogue records
+- **WHEN** a user requests an ROI's chips with padding other than the
+  canonical rule
+- **THEN** each SHALL be staged beneath its own `roi_coords` directory of that
+  ROI and no catalogue record SHALL be appended for it
 
 #### Scenario: Catalogue records hold recipes, not staging keys
 - **WHEN** an ROI or mask state is appended
@@ -591,12 +643,20 @@ workflow reads them.
 When canonical ROI products are written, the system SHALL append a
 `canonical_publication` record naming the `roiid`, the published `roi_mark`,
 and, when mask products are published, the `roi_mask_mark` and
-`mask_sha256`.
+`mask_sha256`, plus the canonical crop's `roi_coords` and padding rule. The
+record SHALL list the key and SHA-256 of every canonical file it wrote, and each canonical S3 object SHALL carry its SHA-256 as object
+metadata.
 
 #### Scenario: Publishing a later state appends a record
 - **WHEN** a corrected ROI state replaces the canonical products of an `roiid`
 - **THEN** the system SHALL append a new `canonical_publication` record and
   SHALL retain the earlier one
+
+#### Scenario: Holder of an older copy detects a change
+- **WHEN** someone holds a copy of a canonical chip and its SHA-256 differs
+  from the one in the latest `canonical_publication` record for its `roiid`
+- **THEN** they SHALL be able to tell that the canonical chip has changed
+  without downloading it
 
 ### Requirement: Mask products are content-addressed
 The system SHALL take `mask_hash` and `mask_sha256` from the mask's catalogue
@@ -623,8 +683,8 @@ ROI's staging crop directory as `mask.png` and its derivatives (`masked.png`,
 
 ### Requirement: Staged ROI heightmaps are float32 NPY matching the CSV values
 The system SHALL store staged ROI heightmaps (`heightmap.npy`,
-`heightmap_masked.npy`) as 2-D float32 NPY arrays covering the ROI bounding
-box of the fullframe heightmap, holding the same values as their canonical
+`heightmap_masked.npy`) as 2-D float32 NPY arrays covering their staged crop
+of the fullframe heightmap, holding the same values as their canonical
 CSV counterparts: `-1` for pixels without height data and, in
 `heightmap_masked.npy`, `0` for every pixel outside the mask.
 

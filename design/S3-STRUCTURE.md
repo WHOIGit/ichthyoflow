@@ -46,6 +46,13 @@ stored under the `ff_original_file` column.
   - eg: (`9814`, `960`, `10197`, `1288`) -> (`0x2656`, `0x03c0`, `0x27d5`, `0x0508`) -> `"265603c027d50508"`
   - x1/y1 inclusive, x2/y2 exclusive
   - used in `roi_staging` to identify different bbox "cuts" of a roi object
+  - a cut may be the roi's tight box (what inference reads), its padded canonical crop,
+    or any other requested crop; only the tight box is stored in the catalogue
+
+canonical ROI products cover the padded canonical crop, rule `avg10`: the tight box grown by
+  `q = (0.1*w + 0.1*h) / 4` px per side (rounded, halves up), clipped to the fullframe,
+  i.e. width and height grow by the average of 10% of each
+  - eg: (`100`,`60`,`200`,`120`) -> q = 4 -> (`96`,`56`,`204`,`124`)
 
 `mask_hash` is the first 8 hex of `mask_sha256`, the SHA-256 of the mask's catalogue geometry
   (COCO RLE over its tight box in fullframe coords, see `mask-geometry-contracts`), not of PNG bytes
@@ -78,7 +85,7 @@ roi_chips/{site}/{ssid}/{roiid}.chip.png                  canonical ROI products
 roi_masks/{site}/{ssid}/{roiid}.mask.png
 roi_masked/{site}/{ssid}/{roiid}.masked.png
 roi_heightmap_masked/{site}/{ssid}/{roiid}.heightmap_masked.csv  3-decimal CSV, masked area = 0.000
-roi_heightmap_arrays/{site}/{ssid}/{roiid}.heightmap.csv         3-decimal CSV, bbox crop, -1.000 = no data
+roi_heightmap_arrays/{site}/{ssid}/{roiid}.heightmap.csv         3-decimal CSV, canonical (padded) crop, -1.000 = no data
 
 # ephemeral ROI-product staging area: a cache rendered from catalogue recipes
 # (ffid + roi_coords [+ mask_sha256]); never referenced by the DB, may be wiped
