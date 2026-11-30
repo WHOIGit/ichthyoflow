@@ -342,8 +342,9 @@ be append-only.
 
 #### Scenario: Current ROI state is read from its index table
 - **WHEN** a reader needs the current state of an `roiid`
-- **THEN** it SHALL select the `roi_state` row with the highest `roi_mark`
-  for that `roiid`
+- **THEN** it SHALL select the `roi_state` row that takes precedence for that
+  `roiid`: the highest `roi_mark` among human states, or the highest
+  `roi_mark` overall when it has no human state
 
 ### Requirement: ROI states retain optional detection confidence
 An ROI state SHALL record the detector's confidence when one is supplied.
@@ -358,7 +359,8 @@ The system SHALL store imagery beneath top-level product-type prefixes
 followed by `{site}/`: `fullframe_fullres/`, `fullframe_labelstudio/`,
 `fullframe_annotated/`, `fullframe_heightmaps/`, `roi_chips/`, `roi_masks/`,
 `roi_masked/`, `roi_heightmap_masked/`, `roi_heightmap_arrays/`, and
-`roi_staging/`. Every product key SHALL contain the `ffid` it derives from.
+`roi_staging/` (whose `{site}/` follows a renderer-version segment). Every product
+key SHALL contain the `ffid` it derives from.
 The `fullframe_zarr/` prefix is reserved and not defined by this change.
 
 #### Scenario: Products of one ROI are found by type
@@ -371,7 +373,7 @@ The `fullframe_zarr/` prefix is reserved and not defined by this change.
 - **THEN** the canonical file name SHALL begin with the `roiid`, which
   begins with the `ffid`
 - **AND** the staged chip key SHALL have the `ffid` as the directory after
-  `roi_staging/{site}/`
+  `roi_staging/v{renderer_version}/{site}/`
 
 ### Requirement: Fullframe keys are flat beneath the site
 The system SHALL store fullframe products directly beneath
@@ -403,6 +405,21 @@ assumed to match the fullframe pixel grid; consumers SHALL compare shapes.
 - **WHEN** `TN449-3GC__4-6cm__N1of2_Z200` has a 11250 x 11652 fullframe and a
   22501 x 23304 heightmap
 - **THEN** both SHALL be stored unchanged under the same `ffid`
+
+### Requirement: ROI heightmaps require a matching heightmap grid
+The system SHALL produce ROI heightmap products (canonical CSVs and staged
+NPY arrays) only when the fullframe heightmap has the same shape as the
+full-resolution fullframe. Otherwise it SHALL log an error naming the `ffid`
+and both shapes and SHALL skip that FFID's ROI heightmap products, while still
+producing its other ROI products.
+
+#### Scenario: Mismatched heightmap is skipped with an error
+- **WHEN** ROI products are rendered for an FFID with a 11250 x 11652
+  fullframe and a 22501 x 23304 heightmap
+- **THEN** the system SHALL log an error naming the `ffid` and both shapes
+- **AND** SHALL write no `heightmap.csv`, `heightmap_masked.csv`,
+  `heightmap.npy`, or `heightmap_masked.npy` for its ROIs
+- **AND** SHALL still produce their chips and mask products
 
 #### Scenario: Fullframe without height data
 - **WHEN** a fullframe was acquired without a height export
@@ -514,7 +531,7 @@ The system SHALL encode an ROI crop as `roi_coords`, a concatenation of four
 zero-padded four-digit hexadecimal coordinate values in `x1`, `y1`, `x2`,
 `y2` order. Coordinates SHALL use top-left-inclusive and
 bottom-right-exclusive pixels. Working ROI states SHALL be stored beneath
-`roi_staging/{site}/{ffid}/roi{n:05}/{roi_coords}/`, and the
+`roi_staging/v{renderer_version}/{site}/{ffid}/roi{n:05}/{roi_coords}/`, and the
 staging chip key SHALL be that directory followed by `chip.png`.
 
 #### Scenario: Equivalent crop resolves to one staging key
@@ -525,7 +542,7 @@ staging chip key SHALL be that directory followed by `chip.png`.
 - **WHEN** ROI `TN449-3GC__104-106cm__N1of1_Z200__roi00001` has bounding box
   `(9814, 960, 10197, 1288)`
 - **THEN** its staging chip key SHALL be
-  `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/chip.png`
+  `roi_staging/v1/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/chip.png`
 
 ### Requirement: ROI staging is a rebuildable cache of catalogue recipes
 The system SHALL treat `roi_staging/` as an ephemeral cache. Every staged
@@ -537,17 +554,38 @@ deleted in whole or in part and SHALL be rebuilt on demand.
 #### Scenario: Wiped staging is rebuilt at the same keys
 - **WHEN** `roi_staging/` is deleted and a process later needs a staged chip
 - **THEN** the system SHALL render it from the catalogue at the key derived
-  from `site`, `ffid`, ROI number, and `roi_coords`
-
-#### Scenario: Rendering rules change
-- **WHEN** the rules for rendering a staged product change
-- **THEN** the system MAY delete the affected staged products and SHALL NOT
-  require any catalogue change to rebuild them
+  from the current renderer version, `site`, `ffid`, ROI number, and
+  `roi_coords`
 
 #### Scenario: Catalogue records hold recipes, not staging keys
 - **WHEN** an ROI or mask state is appended
 - **THEN** it SHALL hold the box and `mask_sha256` needed to derive its staged
   products and SHALL NOT hold a `roi_staging/` key
+
+### Requirement: Staging keys carry the renderer version
+The renderer version SHALL be a positive integer defined once in the
+rendering code and written `v{renderer_version}` (e.g. `v1`). Any change
+to how any staged product is rendered SHALL increment it, so different
+rendering rules never share a key. A staged key SHALL hold only the product
+its renderer version renders and SHALL NOT be overwritten with different
+content. Earlier versions MAY be deleted as whole prefixes once no running
+workflow reads them.
+
+#### Scenario: Rendering rule change starts a new renderer version
+- **WHEN** the `masked.png` rendering changes while the renderer version is 1
+- **THEN** the renderer version SHALL become 2 and new staged products SHALL be
+  written beneath `roi_staging/v2/`
+- **AND** products beneath `roi_staging/v1/` SHALL NOT be reused by workflows
+  running the new rules
+
+#### Scenario: In-flight workflow keeps its renderer version
+- **WHEN** a workflow using renderer version 1 is still reading staged
+  products after renderer version 2 is deployed
+- **THEN** `roi_staging/v1/` SHALL NOT be deleted until that workflow ends
+
+#### Scenario: Concurrent renders of one key are safe
+- **WHEN** two workers of the same renderer version render the same staged key
+- **THEN** either write SHALL leave a valid product, with no locking required
 
 ### Requirement: Canonical publication is a catalogue record
 When canonical ROI products are written, the system SHALL append a
@@ -579,9 +617,9 @@ ROI's staging crop directory as `mask.png` and its derivatives (`masked.png`,
 
 #### Scenario: Mask key extends the staging chip directory
 - **WHEN** a mask with `mask_hash` `a1b2c3d4` is staged for the ROI crop at
-  `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/`
+  `roi_staging/v1/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/`
 - **THEN** its key SHALL be
-  `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/mask-a1b2c3d4/mask.png`
+  `roi_staging/v1/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/mask-a1b2c3d4/mask.png`
 
 ### Requirement: Staged ROI heightmaps are float32 NPY matching the CSV values
 The system SHALL store staged ROI heightmaps (`heightmap.npy`,
@@ -599,14 +637,31 @@ CSV counterparts: `-1` for pixels without height data and, in
 The system SHALL retain every ROI and mask state as an append-only catalogue
 record. `roi_mark` SHALL order ROI state changes for an `roiid` and
 `roi_mask_mark` SHALL order accepted mask states for that ROI. Current state
-SHALL be derived from the highest applicable mark rather than by overwriting
-prior records.
+SHALL be derived from the marks, with human states outranking inference
+states, rather than by overwriting prior records.
 
 #### Scenario: Class-only human correction reuses a chip
 - **WHEN** a human changes an ROI class without changing its bounding box
 - **THEN** the system SHALL append a new ROI record with a higher `roi_mark`
   and the same box, so it derives the same `roi_coords` and staging chip key
   and requires no new chip
+
+### Requirement: Human states outrank inference states
+The current ROI state of an `roiid` and its current mask state SHALL be the
+human state with the highest mark when any human state exists, and otherwise
+the inference state with the highest mark. An inference state appended after
+a human state SHALL be retained but SHALL NOT become current; it becomes
+current only through a later human state that validates it.
+
+#### Scenario: Re-inference does not override review
+- **WHEN** an ROI has a human state at `roi_mark` 3 and re-inference
+  appends an inference state at `roi_mark` 4
+- **THEN** the current state SHALL remain the human state at `roi_mark` 3
+
+#### Scenario: Validated re-inference becomes current
+- **WHEN** a reviewer accepts that inference state and the import appends a
+  human state at `roi_mark` 5 with it as parent
+- **THEN** the current state SHALL be the human state at `roi_mark` 5
 
 ### Requirement: Exceptional multi-object ROIs retain separate identities
 The system SHALL support more than one `objid` associated with an ROI when

@@ -32,8 +32,10 @@ replayed by type.
 Queryable fields are projected into one **index table per record type**. The
 table itself identifies the type, so index tables need no `record_type`
 column. Writers append; nothing is updated in place. Current state is the row
-with the highest applicable mark (`roi_mark`, `roi_mask_mark`) or, for
-records without their own mark, the latest row for the revision they target.
+with the highest applicable mark (`roi_mark`, `roi_mask_mark`), taken among
+human rows when any exist so later inference never overrides review, or, for
+records without their own mark, the latest row for the revision they target
+(for morphotypes, the latest human row when any exists).
 
 Splitting by type keeps each table dense: the record families share only the
 common columns below, and tooth and denticle heads are disjoint column sets.
@@ -49,8 +51,10 @@ data, and its key spells out the recipe:
 | `chip.png`, `heightmap.npy` | `ffid` + ROI number + `roi_coords` (from the `roi_state` box) |
 | `mask.png`, `masked.png`, `heightmap_masked.npy` | the above + `mask_sha256` |
 
-No index table holds a `roi_staging/` key. Staging can be wiped, for example
-when rendering rules change, and is rebuilt on demand. Targets for
+No index table holds a `roi_staging/` key. Staging can be wiped and is
+rebuilt on demand. A change to rendering rules bumps the renderer version
+(`roi_staging/v{renderer_version}/`), so new renders never share keys with old ones
+and the old renderer version is deleted later as one prefix. Targets for
 segmentation, features, and morphotype name their inputs by recipe
 (`RoiStateRef`, `mask_sha256`); a `materialize_staging` step in front of each
 pixel-reading task checks staging, renders what is missing in per-`ffid`

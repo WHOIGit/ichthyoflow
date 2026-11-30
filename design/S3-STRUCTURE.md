@@ -82,8 +82,10 @@ roi_heightmap_arrays/{site}/{ssid}/{roiid}.heightmap.csv         3-decimal CSV, 
 
 # ephemeral ROI-product staging area: a cache rendered from catalogue recipes
 # (ffid + roi_coords [+ mask_sha256]); never referenced by the DB, may be wiped
-# (e.g. when rendering rules change) and rebuilt on demand
-roi_staging/{site}/{ffid}/roi{n:05}/{roi_coords}/         
+# and rebuilt on demand. v{renderer_version} is the renderer version (v1, v2, ... v10, unpadded):
+# any rendering-rule change bumps it, keys are never overwritten with different
+# content, and an old renderer version is deleted as one prefix once unused
+roi_staging/v{renderer_version}/{site}/{ffid}/roi{n:05}/{roi_coords}/         
     chip.png
     mask-{mask_hash}/
         mask.png
@@ -100,8 +102,8 @@ Example (one ROI):
   - `fullframe_fullres/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200.png`
   - `roi_chips/TN449-3GC/TN449-3GC__104-106cm__N1of1/TN449-3GC__104-106cm__N1of1_Z200__roi00001.chip.png`
   - `roi_masked/TN449-3GC/TN449-3GC__104-106cm__N1of1/TN449-3GC__104-106cm__N1of1_Z200__roi00001.masked.png`
-  - `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/chip.png`
-  - `roi_staging/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/mask-a1b2c3d4/masked.png`
+  - `roi_staging/v1/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/chip.png`
+  - `roi_staging/v1/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/mask-a1b2c3d4/masked.png`
 
 
 ## Catalogues

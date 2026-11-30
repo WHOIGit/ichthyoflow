@@ -66,7 +66,7 @@ contains the `ffid` it derives from (full layout in `design/S3-STRUCTURE.md`):
   `{site}/{ssid}/`. The `objid` and the choice of canonical ROI are catalogue
   records, not path segments.
 - Staged ROI products live in the `roi_staging/` cache at
-  `roi_staging/{site}/{ffid}/roi{n:05}/{roi_coords}/chip.png`, with mask
+  `roi_staging/v{renderer_version}/{site}/{ffid}/roi{n:05}/{roi_coords}/chip.png`, with mask
   products beneath `mask-{mask_hash}/`. `roi_coords` is the 16-character
   hexadecimal encoding of `x1`, `y1`, `x2`, and `y2`; `mask_hash` is the
   eight-character prefix of the mask geometry's SHA-256, whose full value
@@ -128,11 +128,22 @@ image product.
 Every staged ROI product is a fixed function of catalogue data: a chip of
 `(ffid, roi_coords)`, mask products of `(ffid, roi_coords, mask_sha256)`, and
 heightmap arrays of the fullframe heightmap over the same crop. The staging
-key `roi_staging/{site}/{ffid}/roi{n:05}/{roi_coords}/mask-{mask_hash}/`
+key `roi_staging/v{renderer_version}/{site}/{ffid}/roi{n:05}/{roi_coords}/mask-{mask_hash}/`
 already spells out that recipe (the ROI number is kept for browsing). The
 catalogue therefore stores recipes (ROI state, box, `mask_sha256`) and never
-staging keys, and `roi_staging/` can be wiped and rebuilt, which is the
-accepted response to a change in rendering rules.
+staging keys, and `roi_staging/` can be wiped and rebuilt.
+
+A rendering-rule change bumps a single global renderer version, the
+`v{renderer_version}` segment after `roi_staging/`. This was chosen over wiping
+staging in place, per-product renderer versions in the key, and version
+metadata on unchanged keys. Wiping in place lets an in-flight workflow lose
+or re-read a product rendered by different rules, and mixed deployments write
+different content to one key. Per-product versions add key structure and
+bump discipline for changes expected to be rare. Metadata keeps overwriting
+keys in place. With renderer versions, a key always holds the same content, so
+concurrent renders need no locking, an old renderer version stays readable until
+its workflows finish, and it is deleted later as one prefix. The cost is a
+full re-render on each bump, as wiping already required.
 
 Targets for segmentation, features, and morphotype carry recipe references.
 A materialization step in front of each pixel-reading task checks staging,

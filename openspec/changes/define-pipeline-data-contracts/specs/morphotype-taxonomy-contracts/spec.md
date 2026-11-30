@@ -38,3 +38,15 @@ SHALL have no parent. Human label confidence fields SHALL be null.
 - **THEN** the human record SHALL retain the parent inference revision and
   the changed head values without confidence values
 
+### Requirement: Human morphology revisions outrank inference
+The current morphotype of an ROI-object association SHALL be its latest
+human revision when one exists, and otherwise its latest inference revision.
+An inference revision recorded after a human revision SHALL be retained but
+SHALL NOT become current; it becomes current only through a later human
+revision seeded from it.
+
+#### Scenario: Re-run morphotype inference does not override a human label
+- **WHEN** a tooth has a human morphotype revision and morphotype inference
+  later runs on it again
+- **THEN** the new inference revision SHALL be retained
+- **AND** the human revision SHALL remain current

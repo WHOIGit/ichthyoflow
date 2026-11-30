@@ -25,7 +25,9 @@
 
 ## 4. Catalogue and Improv integration
 
-- [ ] 4.1 Implement append-only catalogue writers and readers for ROI state, mask state, object associations, canonical-object selections, and lineage edges; verify current state resolves from the highest applicable mark without mutating prior rows.
+- [ ] 4.1 Implement append-only catalogue writers and readers for ROI state, mask state, object associations, canonical-object selections, and lineage edges; verify current state resolves from the highest applicable mark, with human states outranking later inference states, without mutating prior rows.
+- [ ] 4.1b Implement the optional skip flag that excludes FFIDs with human ROI, mask, or morphotype states from detection, mask, and morphotype inference; verify that without it inference on human-annotated FFIDs (including morphotype revisions) is appended but does not become current, and that with it those FFIDs are reported as skipped.
+- [ ] 4.1c Skip ROI heightmap products with a logged error when the fullframe heightmap shape differs from the fullframe; verify chips and mask products are still produced.
 - [ ] 4.2 Register Improv image, provenance, and index tables for pipeline products and query projections, with `record_type` on provenance rows and one index table per record type (`roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`, `morphotype_denticle`, `object_association`); verify a round trip preserves full provenance payloads, `record_type`, registered `site`/`ssid`/`ffid` identifiers, and indexed fields.
 - [ ] 4.3 Implement full-checksum collision detection for abbreviated mask-hash S3 paths; verify a conflicting eight-character prefix cannot silently overwrite a different mask.
 
@@ -40,8 +42,8 @@
 
 ## 4b. Staging cache and canonical publication
 
-- [ ] 4b.1 Implement staging-key derivation from recipes (`site`, `ffid`, ROI number, `roi_coords`, optional `mask_sha256`, product); verify keys match `design/S3-STRUCTURE.md` and that no catalogue record stores a staging key.
-- [ ] 4b.2 Implement the batched materialization step that checks `roi_staging/`, renders missing products grouped by `ffid`, and returns S3 references; verify existing products are reused, each fullframe is read once per batch, and a wiped staging area is rebuilt at the same keys.
+- [ ] 4b.1 Implement staging-key derivation from recipes (renderer version, `site`, `ffid`, ROI number, `roi_coords`, optional `mask_sha256`, product); verify keys match `design/S3-STRUCTURE.md` and that no catalogue record stores a staging key.
+- [ ] 4b.2 Implement the batched materialization step that checks `roi_staging/`, renders missing products grouped by `ffid`, and returns S3 references; verify existing products are reused, each fullframe is read once per batch, a wiped staging area is rebuilt at the same keys, products of an earlier renderer version are never reused, and results record the renderer version they read.
 - [ ] 4b.3 Implement `canonical_publication` records and canonical product writes; verify republishing appends a record and an earlier publication can be re-rendered into staging from its marks.
 
 ## 5. Prefect automated flows
