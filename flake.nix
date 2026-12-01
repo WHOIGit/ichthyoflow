@@ -10,10 +10,24 @@
     flake-utils.lib.eachDefaultSystem (system:
       let
         pkgs = nixpkgs.legacyPackages.${system};
-        python = pkgs.python311;
+        # 3.12 so sati (detection) can run in-process later
+        python = pkgs.python312;
       in {
         devShells.default = pkgs.mkShell {
-          packages = [ python ];
+          packages = [
+            python
+            pkgs.git
+            # local S3-compatible server for dev runs (tests use moto instead)
+            pkgs.rustfs
+            pkgs.stdenv.cc.cc.lib
+            pkgs.zlib
+          ];
+
+          # compiled wheels (duckdb, pyarrow, ...) need libstdc++ and zlib on NixOS
+          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
+            pkgs.stdenv.cc.cc.lib
+            pkgs.zlib
+          ];
 
           shellHook = ''
             if [ ! -d .venv ]; then
@@ -21,7 +35,7 @@
               ${python}/bin/python -m venv .venv
             fi
             source .venv/bin/activate
-            if ! python -c "import ichthyoflow" 2>/dev/null; then
+            if ! python -c "import ichthyoflow, prefect, improv" 2>/dev/null; then
               echo "Installing ichthyoflow[dev] from pyproject.toml..."
               pip install -e '.[dev]' --quiet
             fi

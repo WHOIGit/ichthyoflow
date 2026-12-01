@@ -5,13 +5,20 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ichthyoflow"
 version = "0.0.0"
-description = "Pipeline contracts for ichthyolith imagery processing"
+description = "Pipeline contracts and Prefect workflows for ichthyolith imagery processing"
 readme = "README.md"
-requires-python = ">=3.10"
-dependencies = ["pydantic>=2,<3"]
+requires-python = ">=3.12"
+dependencies = [
+    "pydantic>=2,<3",
+    "prefect>=3,<4",
+    "boto3",
+    # improv as a library: columnar store (local DuckDB+Parquet), models, plugins,
+    # and [db] for the SQLite OLTP tables. Pinned to the commit the design was read against.
+    "improv[db] @ git+https://github.com/WHOIGit/improv.git@8f24454a56c2aa1fc0bb6894134aa51e35af0ac9",
+]
 
 [project.optional-dependencies]
-dev = ["pytest>=9,<10"]
+dev = ["pytest>=9,<10", "moto[s3]>=5"]
 
 [tool.setuptools.packages.find]
 where = ["src"]
