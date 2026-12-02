@@ -95,3 +95,47 @@ def test_roi_number_parses_roiid():
     assert keys.roi_number(f"{SSID}_fa2_Z200__roi00042") == 42
     with pytest.raises(ValueError):
         keys.roi_number(f"{FFID}__roi1")
+
+
+# --- drafts: unvalidated ROIs have no number ------------------------------------
+
+DRAFT = f"{FFID}__draft_265603c027d50508"
+
+
+def test_draft_id_is_ffid_plus_box_coords():
+    assert keys.draft_id(FFID, BOX) == DRAFT
+    assert keys.draft_ffid(DRAFT) == FFID
+    assert keys.draft_box(DRAFT) == BOX
+
+
+def test_draft_id_is_not_an_roiid():
+    with pytest.raises(ValueError):
+        keys.roi_number(DRAFT)
+    with pytest.raises(ValueError):
+        keys.draft_ffid(ROIID)
+
+
+def test_draft_is_staged_without_a_number():
+    assert keys.staging_product(SITE, DRAFT, BOX, "chip", renderer_version=1) == (
+        "roi_staging/v1/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roiDRAFTS/265603c027d50508/chip.png"
+    )
+
+
+def test_draft_mask_extends_the_draft_crop_directory():
+    padded = BoundingBox(x1=9800, y1=950, x2=10210, y2=1300)
+    key = keys.staging_product(SITE, DRAFT, padded, "masked", mask_sha256=MASK_SHA, renderer_version=1)
+    assert key == (
+        f"roi_staging/v1/{SITE}/{FFID}/roiDRAFTS/{keys.encode_roi_coords(padded)}/mask-a1b2c3d4/masked.png"
+    )
+
+
+def test_draft_crops_sit_beside_numbered_rois():
+    numbered = keys.staging_crop_dir(SITE, ROIID, BOX, renderer_version=1)
+    draft = keys.staging_crop_dir(SITE, DRAFT, BOX, renderer_version=1)
+    assert numbered.split("/")[:4] == draft.split("/")[:4]
+    assert (numbered.split("/")[4], draft.split("/")[4]) == ("roi00001", "roiDRAFTS")
+
+
+def test_canonical_products_need_a_real_roiid():
+    with pytest.raises(ValueError):
+        keys.canonical_roi_product(SITE, SSID, DRAFT, "chip")

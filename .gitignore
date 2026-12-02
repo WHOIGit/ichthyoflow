@@ -3,3 +3,5 @@ __pycache__/
 .venv/
 .*
 !.gitattributes
+TODO.md
+src/ichthyoflow/flows/tutorial_00_hello.py

@@ -79,8 +79,8 @@ Detection, mask, and morphotype inference SHALL run on every requested FFID
 by default, including FFIDs with human states. An optional skip flag SHALL
 exclude FFIDs that have any human ROI, mask, or morphotype state and report
 them as skipped. Detection on an FFID with existing ROIs SHALL append inference
-states to the ROIs it matches at IoU >= 0.5 and SHALL number unmatched boxes
-as new ROIs. Inference states SHALL NOT override human states.
+states to the ROIs it matches at IoU >= 0.5 and SHALL append the other boxes
+as drafts. Inference states SHALL NOT override human states.
 
 #### Scenario: Human-annotated fullframe is re-inferred by default
 - **WHEN** mask inference runs without the skip flag on an ROI with a human
@@ -151,7 +151,15 @@ products when applicable.
 ### Requirement: Morphotype workflow routes by ROI class
 The morphotype workflow SHALL select each eligible ROI-object association,
 route tooth and denticle inputs to their respective classifiers, persist the
-inference revision, and optionally create a later human-review task.
+inference revision, and optionally create a later human-review task. Drafts
+SHALL NOT be classified until they have a `roiid`; mask inference MAY run on
+drafts.
+
+#### Scenario: Drafts wait for morphotype inference
+- **WHEN** morphotype inference is requested for an FFID with 6 numbered ROIs
+  and 2 drafts
+- **THEN** it SHALL classify the 6 and report the 2 drafts as waiting for
+  validation
 
 #### Scenario: Human morphotype review follows inference
 - **WHEN** a reviewer submits labels seeded from a morphotype inference

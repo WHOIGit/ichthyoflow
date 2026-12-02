@@ -40,6 +40,13 @@ This file is the quick human-readable map. Live copy: `/srv/paleofishes/ichthyol
   
 `roiid = {ffid}__roi{n:05}`
   - region within an ffid image
+  - the number is assigned only once a person validates the box (review, or force-validation),
+    then never changes or is reused
+
+`draft = {ffid}__draft_{roi_coords}`
+  - an ROI box nobody has validated yet: no number, no roiid, no objid, never published
+  - eg: `TN449-3GC__104-106cm__N1of1_Z200__draft_265603c027d50508`
+  - re-detection on an FFID with validated ROIs drafts only boxes that match no validated ROI
  
 `objid = {ssid}__obj{n:05}`
   - physical fossil identifier
@@ -122,6 +129,7 @@ roi_staging/v{renderer_version}/{site}/{ffid}/roi{n:05}/{roi_coords}/
         masked.png
         heightmap_masked.npy
         heightmap.npy
+roi_staging/v{renderer_version}/{site}/{ffid}/roiDRAFTS/{roi_coords}/     drafts (no number yet), same contents
 
 # Frozen Assets
 dataset_exports/{dataset_name}/         frozen copies in the canonical folder structure + manifest
@@ -135,6 +143,7 @@ Example (one ROI):
   - `roi_masked/TN449-3GC/TN449-3GC__104-106cm__N1of1/TN449-3GC__104-106cm__N1of1_Z200__roi00001.masked.png`
   - `roi_staging/v1/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/chip.png`
   - `roi_staging/v1/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/mask-a1b2c3d4/masked.png`
+  - `roi_staging/v1/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roiDRAFTS/265603c027d50508/chip.png` (as a draft)
 
 
 ## Catalogues

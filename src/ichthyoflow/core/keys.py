@@ -9,11 +9,12 @@ from __future__ import annotations
 
 import re
 
-from ichthyoflow.core.geometry import encode_roi_coords
+from ichthyoflow.core.geometry import decode_roi_coords, encode_roi_coords
 from ichthyoflow.core.rendering import RENDERER_VERSION
 from ichthyoflow.schemas.catalogue import BoundingBox
 
 _ROIID = re.compile(r"^(?P<ffid>.+)__roi(?P<n>\d{5})$")
+_DRAFT = re.compile(r"^(?P<ffid>.+)__draft_(?P<coords>[0-9a-f]{16})$")
 _SHA256 = re.compile(r"^[0-9a-f]{64}$")
 
 
@@ -31,6 +32,25 @@ def roi_ffid(roiid: str) -> str:
     if not m:
         raise ValueError(f"not an roiid: {roiid!r}")
     return m["ffid"]
+
+
+def draft_id(ffid: str, box: BoundingBox) -> str:
+    """``{ffid}__draft_{roi_coords}``: an unvalidated ROI, which has no number yet."""
+    return f"{ffid}__draft_{encode_roi_coords(box)}"
+
+
+def draft_ffid(draft: str) -> str:
+    m = _DRAFT.match(draft)
+    if not m:
+        raise ValueError(f"not a draft id: {draft!r}")
+    return m["ffid"]
+
+
+def draft_box(draft: str) -> BoundingBox:
+    m = _DRAFT.match(draft)
+    if not m:
+        raise ValueError(f"not a draft id: {draft!r}")
+    return decode_roi_coords(m["coords"])
 
 
 # --- fullframe products: flat beneath {site}/ ---------------------------------
@@ -64,6 +84,7 @@ CANONICAL_PRODUCTS: dict[str, tuple[str, str]] = {
 
 
 def canonical_roi_product(site: str, ssid: str, roiid: str, product: str) -> str:
+    roi_number(roiid)  # drafts are never published
     if not roiid.startswith(f"{ssid}_"):
         raise ValueError(f"roiid {roiid!r} does not belong to ssid {ssid!r}")
     prefix, suffix = CANONICAL_PRODUCTS[product]
@@ -83,19 +104,21 @@ _STAGED_FILES = {
 _MASKED = {"mask", "masked", "heightmap_masked", "heightmap"}
 
 
-def staging_crop_dir(site: str, roiid: str, crop: BoundingBox, *, renderer_version: int = RENDERER_VERSION) -> str:
-    """``roi_staging/v{r}/{site}/{ffid}/roi{n:05}/{roi_coords}/``"""
+def staging_crop_dir(site: str, roi: str, crop: BoundingBox, *, renderer_version: int = RENDERER_VERSION) -> str:
+    """``roi_staging/v{r}/{site}/{ffid}/roi{n:05}/{roi_coords}/`` for an roiid,
+    ``.../{ffid}/roiDRAFTS/{roi_coords}/`` for a draft id."""
     if renderer_version < 1:
         raise ValueError("renderer_version must be a positive integer")
-    return (
-        f"roi_staging/v{renderer_version}/{site}/{roi_ffid(roiid)}/"
-        f"roi{roi_number(roiid):05d}/{encode_roi_coords(crop)}/"
-    )
+    if _DRAFT.match(roi):
+        ffid, segment = draft_ffid(roi), "roiDRAFTS"
+    else:
+        ffid, segment = roi_ffid(roi), f"roi{roi_number(roi):05d}"
+    return f"roi_staging/v{renderer_version}/{site}/{ffid}/{segment}/{encode_roi_coords(crop)}/"
 
 
 def staging_product(
     site: str,
-    roiid: str,
+    roi: str,
     crop: BoundingBox,
     product: str,
     *,
@@ -107,7 +130,7 @@ def staging_product(
     Requiring the full digest (not the 8-hex ``mask_hash``) means callers
     always hold what they need for the collision check before reusing a key.
     """
-    base = staging_crop_dir(site, roiid, crop, renderer_version=renderer_version)
+    base = staging_crop_dir(site, roi, crop, renderer_version=renderer_version)
     name = _STAGED_FILES[product]
     if product not in _MASKED:
         if mask_sha256 is not None:

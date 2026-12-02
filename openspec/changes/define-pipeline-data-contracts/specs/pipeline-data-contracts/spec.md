@@ -159,8 +159,10 @@ Correspondence is decided by these rules, applied together:
 An ROI is resolved when its associations name exactly one object and no other
 ROI names that object. Where more than one AutoMorph object or gsheet entry competes
 for an ROI (overlapping objects, duplicate gsheet rows), the candidate with
-the more complete gsheet coding SHALL win. Ambiguous cases SHALL be decided by
-a human reviewer; the review workflow is not yet defined. A reviewer MAY
+the more complete gsheet coding SHALL win. A correspondence still ambiguous
+after these rules SHALL block its FFID: the FFID is reported as blocked with
+the competing candidates and is not numbered until a person resolves it (a
+review workflow for this is future work). A reviewer MAY
 decide that one AutoMorph object spans several verified ROIs; those ROIs then
 keep their own numbers, and each ROI's `roi_state` record SHALL name the object
 in an `automorph_roi_association` column. A reviewer MAY also flag an
@@ -179,16 +181,16 @@ correspondences are decided, its `roiid`s, `roi_chips` and
 - **THEN** it SHALL be numbered 1179 or higher
 
 ### Requirement: New ROI numbers follow sweep-line reading order
-The system SHALL number a batch of new ROIs of one fullframe consecutively
-from the slide section's next free number, in ROI reading order (reference:
-`order_localizations` in `~/Projects/SIBERT/roi_numbering.py`). Reading order sweeps the boxes
+The system SHALL number a batch of newly validated ROIs of one fullframe consecutively
+from the slide section's next free number, in ROI reading order (reference: `order_localizations`, ported to
+`core/numbering.py`). Reading order sweeps the boxes
 by top edge `y1`. A box starting above the current row band's bottom edge
 joins the band and extends it downward; otherwise it starts a new band. Each
 band is ordered left to right by `x1`. Ties keep input order. Zero-height
 boxes SHALL be rejected.
 
 #### Scenario: Row bands are numbered left to right, top to bottom
-- **WHEN** a fullframe with no AutoMorph history receives ROIs with boxes
+- **WHEN** a fullframe with no AutoMorph history has ROIs validated with boxes
   (`x1`, `y1`, height) A (70, 0, 20), B (10, 5, 10), C (80, 50, 10), and
   D (20, 45, 10)
 - **THEN** B, A, D, and C SHALL be numbered 1, 2, 3, and 4
@@ -202,6 +204,56 @@ boxes SHALL be rejected.
 #### Scenario: Touching boxes start a new row band
 - **WHEN** box A (90, 0, 10) ends at row 10 and box B (0, 10, 10) starts there
 - **THEN** A SHALL be numbered before B
+
+### Requirement: Unvalidated ROIs are drafts
+An ROI box no person has validated SHALL be a draft: it SHALL have no ROI
+number, `roiid`, or `objid`, and SHALL be identified as
+`{ffid}__draft_{roi_coords}` of its box. Drafts SHALL be numbered only when
+validated, by a review import or by force-validation (a person accepting an
+FFID's current drafts as they are), as one batch per FFID. An FFID's current
+drafts are the unmatched boxes of its latest detection.
+
+#### Scenario: Detection on a new fullframe produces drafts
+- **WHEN** detection finds 5 boxes on an FFID with no validated ROIs
+- **THEN** it SHALL append 5 draft ROI states and assign no ROI numbers
+
+#### Scenario: Deleted detections leave no number gaps
+- **WHEN** a reviewer deletes 2 of those 5 drafts and adds 1 box
+- **THEN** the 4 validated ROIs SHALL be numbered 1 to 4 in reading order
+
+#### Scenario: Force-validation numbers drafts as they are
+- **WHEN** a person force-validates an FFID with 3 current drafts
+- **THEN** the 3 boxes SHALL be numbered as one batch, unchanged
+
+#### Scenario: A later detection supersedes earlier drafts
+- **WHEN** detection runs again on an FFID whose drafts are unvalidated
+- **THEN** the new run's unmatched boxes SHALL be the FFID's current drafts
+
+### Requirement: Detection keeps validated ROIs and drafts only new boxes
+When detection runs on an FFID with validated ROIs, a box matching exactly one
+validated ROI at IoU >= 0.5, with that ROI matching no other box, SHALL be
+appended as an inference state of that `roiid`. Every other box, including
+ambiguous matches, SHALL become a draft. Only drafts need validation.
+
+#### Scenario: Re-detection drafts only the new box
+- **WHEN** an FFID has validated ROIs 1 to 8 and detection finds 9 boxes, 8 of
+  which each match one of them
+- **THEN** the 8 SHALL be appended as inference states of ROIs 1 to 8
+- **AND** only the ninth SHALL become a draft
+
+#### Scenario: A box matching two validated ROIs becomes a draft
+- **WHEN** a detected box overlaps validated ROIs 3 and 4 at IoU >= 0.5
+- **THEN** it SHALL become a draft and SHALL NOT be appended to either ROI
+
+### Requirement: Validation carries draft states to the roiid
+When a draft is numbered, the system SHALL append its validated ROI state
+under the new `roiid` with the draft state as parent, and SHALL append the
+draft's current mask state under the `roiid` with the same `mask_sha256`.
+
+#### Scenario: A draft's mask survives numbering
+- **WHEN** a draft with an inferred mask is validated as ROI 4
+- **THEN** ROI 4 SHALL have a mask state with that mask's `mask_sha256`
+- **AND** no new `mask_geometry` row SHALL be appended
 
 ### Requirement: ROI numbers are never reused
 A slide section's next free ROI number SHALL be one more than the highest
@@ -225,8 +277,9 @@ of a split, SHALL be numbered as a new batch.
 When an FFID is added to a slide section that already has objects, each of
 its ROIs that corresponds to an existing object SHALL take that object's
 number as its ROI number `n` and SHALL be associated with that `objid`
-instead of starting a new object. Its other ROIs SHALL be numbered as new
-ROIs and start new objects with the same `n`. Until an FFID's cross-image
+instead of starting a new object, without needing validation. Its other ROIs
+SHALL be drafts, numbered as new ROIs that start new objects with the same
+`n` once validated. Until an FFID's cross-image
 correspondences are decided, its `roiid`s SHALL NOT be published.
 
 #### Scenario: Matched ROI keeps the object's number
@@ -239,8 +292,9 @@ correspondences are decided, its `roiid`s SHALL NOT be published.
 #### Scenario: Unmatched ROI starts a new object
 - **WHEN** the slide section's next free number is 1241 and an ROI of the new
   FFID corresponds to no existing object
-- **THEN** its ROI number SHALL be 1241 and its initial `objid` SHALL end in
-  `__obj01241`
+- **THEN** it SHALL be a draft until validated
+- **AND** once validated its ROI number SHALL be 1241 and its initial `objid`
+  SHALL end in `__obj01241`
 
 ### Requirement: Cross-image correspondence uses chip placement
 The system SHALL place each existing object's canonical ROI chip on the new
@@ -261,23 +315,24 @@ object box at IoU >= 0.5.
 - **THEN** that object's box SHALL still be mapped into the new FFID through
   the transform fitted to the confident placements
 
-### Requirement: Uncertain cross-image matches go to review
-A cross-image correspondence SHALL go to human review when its chip placement
-is uncertain or disagrees with the fitted transform, or when one new ROI
-matches several objects or one object matches several new ROIs. An existing
-object with no matching new ROI SHALL be listed for review as a potentially
-missed ROI. A decided correspondence SHALL be applied by giving the ROI the
-object's number; it SHALL NOT need a separate association record.
+### Requirement: Ambiguous cross-image matches block the FFID
+A cross-image correspondence is ambiguous when its chip placement is
+uncertain or disagrees with the fitted transform, or when one ROI and object
+match several of the other. An ambiguous correspondence SHALL block its FFID,
+which is reported with the competing candidates and not numbered until a
+person resolves it. A decided correspondence SHALL be applied by giving the
+ROI the object's number, with no separate association record.
 
-#### Scenario: One object matching two ROIs is reviewed
+#### Scenario: One object matching two ROIs blocks the FFID
 - **WHEN** one existing object's mapped box overlaps two new ROIs at
   IoU >= 0.5
-- **THEN** neither ROI SHALL adopt the object's number until a reviewer
-  decides the correspondence
+- **THEN** the FFID SHALL be reported as blocked naming the object and both ROIs
+- **AND** none of its ROIs SHALL be numbered until the correspondence is resolved
 
 #### Scenario: An object missing from the new image is flagged
 - **WHEN** an existing object's mapped box matches no new ROI
-- **THEN** the object SHALL be listed for review as a potentially missed ROI
+- **THEN** the object SHALL be listed as a potentially missed ROI
+- **AND** the FFID SHALL NOT be blocked by it
 
 ### Requirement: Legacy sample names decompose into sample parts
 When registering legacy imagery, the system SHALL derive the sample-part
@@ -653,11 +708,11 @@ and `0.000` for every pixel outside the mask.
 ### Requirement: ROI staging storage is coordinate-addressed
 The system SHALL encode an ROI crop as `roi_coords`, a concatenation of four
 zero-padded four-digit hexadecimal coordinate values in `x1`, `y1`, `x2`,
-`y2` order. Coordinates SHALL use top-left-inclusive and
-bottom-right-exclusive pixels. Any crop of an ROI (its box, its canonical
-crop, or another requested crop) SHALL be staged beneath
+`y2` order, top-left inclusive and bottom-right exclusive. Any crop of an ROI (box, canonical, or
+requested) SHALL be staged beneath
 `roi_staging/v{renderer_version}/{site}/{ffid}/roi{n:05}/{roi_coords}/`, and the
-staging chip key SHALL be that directory followed by `chip.png`.
+chip key SHALL append `chip.png`. Draft crops SHALL be staged beneath
+`{ffid}/roiDRAFTS/{roi_coords}/` instead.
 
 #### Scenario: Equivalent crop resolves to one staging key
 - **WHEN** the same FFID and canonical bounding-box coordinates are supplied
@@ -668,6 +723,12 @@ staging chip key SHALL be that directory followed by `chip.png`.
   `(9814, 960, 10197, 1288)`
 - **THEN** its staging chip key SHALL be
   `roi_staging/v1/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/265603c027d50508/chip.png`
+
+#### Scenario: A draft is staged without a number
+- **WHEN** draft `TN449-3GC__104-106cm__N1of1_Z200__draft_265603c027d50508`
+  is staged
+- **THEN** its chip key SHALL be
+  `roi_staging/v1/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roiDRAFTS/265603c027d50508/chip.png`
 
 ### Requirement: ROI staging is a rebuildable cache of catalogue recipes
 The system SHALL treat `roi_staging/` as an ephemeral cache. Every staged

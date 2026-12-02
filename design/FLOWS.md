@@ -97,6 +97,13 @@ a side effect of ingestion.
 
 ## Rules that apply to every flow
 
+- **ROI numbers wait for a person.** Detection appends drafts
+  (`{ffid}__draft_{roi_coords}`); boxes are numbered only when a review import
+  or force-validation validates them. Re-detection or a re-image drafts only
+  boxes matching no validated ROI or object. Mask inference may run on drafts;
+  morphotype inference waits for a `roiid`.
+- **Ambiguous correspondences block.** An AutoMorph or cross-image match that
+  the rules cannot decide blocks numbering of its FFID until a person resolves it.
 - **Human states win.** The current ROI, mask, or morphotype state is the
   latest human state when one exists; later inference is kept but does not
   replace it until a reviewer validates it.

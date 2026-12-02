@@ -26,13 +26,16 @@ Scientific records follow Improv's batch-producer model
 
 - **`images`**: one Improv image record per fullframe, and one per ROI as a
   child image (`parent_image_id` = `ffid`, `roi_index` = ROI number). ROI
-  boxes are not kept on the image record; they live in `roi_state`.
+  boxes are not kept on the image record; they live in `roi_state`. Drafts
+  (unvalidated boxes) get no ROI image record until they are numbered; their
+  `roi_state` and `mask_state` envelopes use the draft id, and numbering
+  re-appends the validated state under the `roiid` with the draft as parent.
 - **`provenance`**: one append-only envelope per scientific record. It is the
   authoritative record of its revision.
 
   | Envelope field | ichthyoflow value |
   |---|---|
-  | `image_id` | the `roiid` the record concerns |
+  | `image_id` | the `roiid` the record concerns, or `{ffid}__draft_{roi_coords}` for an unvalidated draft |
   | `kind` | record type: `roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`, `morphotype_denticle`, `canonical_publication` |
   | `source` | `producer_id` (model id, reviewer, or `system`) |
   | `timestamp` | `recorded_at`, the event time, fixed before the first write attempt |
