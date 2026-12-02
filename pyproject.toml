@@ -12,6 +12,9 @@ dependencies = [
     "pydantic>=2,<3",
     "prefect>=3,<4",
     "boto3",
+    # mask geometry: COCO compressed RLE (pycocotools) over numpy bitmaps
+    "numpy>=2",
+    "pycocotools>=2.0.8",
     # improv as a library: columnar store (local DuckDB+Parquet), models, plugins,
     # and [db] for the SQLite OLTP tables. Pinned to the commit the design was read against.
     "improv[db] @ git+https://github.com/WHOIGit/improv.git@8f24454a56c2aa1fc0bb6894134aa51e35af0ac9",
@@ -26,3 +29,7 @@ where = ["src"]
 [tool.pytest.ini_options]
 pythonpath = ["src"]
 testpaths = ["tests"]
+filterwarnings = [
+    # pycocotools' Cython decode uses a pre-numpy-2 __array__ signature; harmless
+    "ignore:__array__ implementation doesn't accept a copy keyword:DeprecationWarning:pycocotools",
+]

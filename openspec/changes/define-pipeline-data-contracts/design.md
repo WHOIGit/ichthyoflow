@@ -276,6 +276,12 @@ from inference.
 - [Label Studio brush RLE is mis-converted, e.g. transposed, thresholded
   differently, or offset] → Test round trips with non-square asymmetric masks,
   binarize with `alpha > 0`, and reject reduced-resolution task images.
+- [pycocotools changes its RLE output or stops being packaged; the original
+  cocodataset/cocoapi is dormant and PyPI releases come from the
+  ppwwyyxx/cocoapi fork] → `mask_sha256` depends on the exact compressed
+  string, so golden-value tests pin the encoder's output. The format is small
+  (column-major runs, deltas, 6-bit ASCII chunks) and can be ported if needed;
+  any port must pass the same golden tests.
 - [Mask products drift from catalogue geometry] → Treat geometry as the
   authority and regenerate products from it rather than hashing PNG bytes.
 - [Coordinate rounding produces inconsistent chip keys] → Validate one

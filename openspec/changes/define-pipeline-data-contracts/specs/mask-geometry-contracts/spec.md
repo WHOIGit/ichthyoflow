@@ -40,10 +40,19 @@ as the pycocotools compressed `counts` string, with size
 - **THEN** the decoded bitmap SHALL equal the original pixel for pixel
 
 ### Requirement: Mask inputs are normalized to compressed RLE
-The system SHALL convert every incoming mask (bitmap, PNG, uncompressed COCO
-RLE with integer-list `counts`, compressed COCO RLE over another frame, or
-Label Studio brush RLE) to compressed COCO RLE over its tight fullframe box
-before hashing or storing it.
+The system SHALL convert every incoming mask (bitmap, PNG, COCO polygons,
+uncompressed COCO RLE with integer-list `counts`, compressed COCO RLE over
+another frame, or Label Studio brush RLE) to compressed COCO RLE over its
+tight fullframe box before hashing or storing it. COCO polygons SHALL be
+rasterized with pycocotools, and a segmentation of several polygons or RLEs
+SHALL be merged into one mask.
+
+#### Scenario: COCO polygons are rasterized with pycocotools
+- **WHEN** a COCO annotation supplies its mask as a list of two polygons
+- **THEN** the stored geometry SHALL be the union of their pycocotools
+  rasterizations
+- **AND** its `mask_sha256` SHALL equal that of the same pixels supplied as a
+  bitmap, so a different rasterizer (e.g. Pillow) cannot change identity
 
 #### Scenario: Uncompressed COCO RLE is normalized
 - **WHEN** a COCO annotation supplies `counts` as an integer list
