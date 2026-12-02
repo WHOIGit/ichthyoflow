@@ -7,7 +7,8 @@ Rules (spec, pipeline-data-contracts):
   (rounded down), Lanczos, lossy WebP quality 90 (encoder effort 6), ICC kept.
 - `fullframe_heightmaps/{site}/{ffid}.heightmap.npz`: compressed NPZ with one
   2-D float32 array `heightmap`, bit-identical to the instrument export
-  (-1 = no data). Its grid may differ from the image's; consumers compare shapes.
+  (-1 = no data). Sources may be `.npy` or `.npz`; output is always this NPZ.
+  Its grid may differ from the image's; consumers compare shapes.
 """
 
 from __future__ import annotations
@@ -60,12 +61,25 @@ def write_labelstudio_webp(src: str | os.PathLike, dst: str | os.PathLike) -> tu
     return size
 
 
-def write_heightmap_npz(src: str | os.PathLike, dst: str | os.PathLike) -> tuple[int, int]:
-    """Package a Keyence height export (2-D float32 `.npy`) as NPZ; returns its (width, height).
+def load_heightmap(src: str | os.PathLike) -> np.ndarray:
+    """Read a heightmap source: a Keyence `.npy`, or an `.npz` holding one array (`heightmap`)."""
+    loaded = np.load(src, allow_pickle=False)
+    if isinstance(loaded, np.lib.npyio.NpzFile):
+        with loaded:
+            names = list(loaded.keys())
+            if names == ["heightmap"] or len(names) == 1:
+                return loaded[names[0]]
+            raise ValueError(f"{src}: NPZ must hold one array (preferably 'heightmap'), found {names}")
+    return loaded
 
+
+def write_heightmap_npz(src: str | os.PathLike, dst: str | os.PathLike) -> tuple[int, int]:
+    """Package a heightmap source (`.npy` or `.npz`) as the standard NPZ; returns its (width, height).
+
+    Output is always a compressed NPZ with one 2-D float32 array `heightmap`.
     The written file is reloaded and compared bit for bit before it is kept.
     """
-    array = np.load(src, allow_pickle=False)
+    array = load_heightmap(src)
     if array.dtype != np.float32 or array.ndim != 2:
         raise ValueError(f"{src}: expected a 2-D float32 heightmap, got {array.dtype} {array.shape}")
     dst = Path(dst)

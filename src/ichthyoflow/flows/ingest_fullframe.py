@@ -55,10 +55,8 @@ class IngestTicket(BaseModel):
     height: int
 
 
-# LESSON 5: retry only what retrying can fix. A network blip deserves another
-# attempt; an ImmutableKeyConflict (a *different* image already stored under
-# this ffid) will fail identically every time, so we stop at once.
 def retry_unless_conflict(task, task_run, state) -> bool:
+    """Retry transient failures, not ImmutableKeyConflict (different content already stored)."""
     return not isinstance(state.result(raise_on_failure=False), ImmutableKeyConflict)
 
 
@@ -75,12 +73,13 @@ def _ref(store: ObjectStore, key: str, sha256: str, media_type: str) -> S3Object
     return S3ObjectRef(bucket=store.bucket, key=key, checksum_sha256=sha256, media_type=media_type)
 
 
-# LESSON 6: the first task writes the SQL rows that make everything after it
-# reconcilable. The operation's revision_id and recorded_at are minted once,
-# on the *first* attempt, and stored in SQL. A retry, or a whole re-run of the
-# flow, gets the same values back from `begin_operation`.
 @task
 def begin_ingest(request: FullframeIngestRequest) -> IngestTicket:
+    """Register the fullframe and open its operation.
+
+    The operation's revision_id and recorded_at are minted on the first attempt
+    and stored in SQL; retries and re-runs get the same values back.
+    """
     settings = Settings.from_env()
     parts = parse_ffid(request.ffid)
     if (parts.ssid, parts.site) != (request.ssid, request.site):
@@ -122,11 +121,9 @@ def store_fullres(request: FullframeIngestRequest, ticket: IngestTicket) -> S3Ob
     return _ref(store, key, result.sha256, "image/png")
 
 
-# LESSON 7: derived products are skipped when present. Re-rendering the WebP
-# costs real time and could differ by a byte under a newer Pillow, which
-# put_immutable would (correctly) call a conflict. So check first.
 @task(retries=2, retry_delay_seconds=5, retry_condition_fn=retry_unless_conflict)
 def store_labelstudio(request: FullframeIngestRequest, ticket: IngestTicket) -> S3ObjectRef:
+    """Render the WebP only if absent: a re-render under another Pillow could differ by a byte."""
     store = Settings.from_env().store()
     key = keys.fullframe_labelstudio(ticket.site, ticket.ffid)
     if (existing := store.head_sha256(key)) is not None:
@@ -184,10 +181,7 @@ def finish_ingest(ticket: IngestTicket, fullres: S3ObjectRef, labelstudio: S3Obj
 def ingest_fullframe(request: FullframeIngestRequest) -> FullframeProducts:
     ticket = begin_ingest(request)
     try:
-        # LESSON 8: `.submit()` starts a task and returns a *future* at once, so
-        # these three run concurrently (Prefect's default runner uses threads;
-        # image encoding releases the GIL). `.result()` waits for each one and
-        # re-raises its exception if it failed.
+        # the three products are independent: run them concurrently
         fullres = store_fullres.submit(request, ticket)
         labelstudio = store_labelstudio.submit(request, ticket)
         heightmap = store_heightmap.submit(request, ticket)
@@ -202,7 +196,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Ingest one fullframe into local S3 + catalogue.")
     parser.add_argument("ffid")
     parser.add_argument("--image", required=True, type=Path, help="source image (PNG stored as is; else converted)")
-    parser.add_argument("--heightmap", type=Path, help="Keyence height export (.npy, 2-D float32)")
+    parser.add_argument("--heightmap", type=Path, help="height export: .npy or .npz (2-D float32); stored as .npz")
     parser.add_argument("--instrument", default="keyence-vhx7000")
     parser.add_argument("--acquired-at", type=datetime.fromisoformat,
                         help="acquisition time (ISO 8601); default: the image file's modification time")

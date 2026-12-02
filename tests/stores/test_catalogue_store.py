@@ -247,3 +247,24 @@ def test_retry_after_partial_write_reuses_ids_and_duplicates_nothing(catalogue, 
 
     assert len(catalogue.roi_states(ROIID)) == 1
     assert registry.incomplete_operations() == []
+
+
+# --- batching and numbering history ----------------------------------------------------------------
+
+def _ident(n):
+    return CatalogueIdentity(site=SITE, ssid=SSID, ffid=FFID, roiid=f"{FFID}__roi{n:05d}", objid=f"{SSID}__obj{n:05d}")
+
+
+def test_append_many_writes_one_file_per_table(catalogue, tmp_path):
+    payloads = [roi_state(f"rev-{n}", 0, identity=_ident(n)) for n in (1, 2, 4, 10)]
+    rows = catalogue.append_many(RecordType.ROI_STATE, payloads)
+    assert len(rows) == 4 and len(catalogue.current_roi_states(FFID)) == 4
+    index_files = list((tmp_path / "columnar" / "roi_state").rglob("*.parquet"))
+    assert len(index_files) == 1
+
+
+def test_numbering_history_counts_gaps_as_used(catalogue):
+    catalogue.append_many(RecordType.ROI_STATE, [roi_state(f"rev-{n}", 0, identity=_ident(n)) for n in (1, 2, 4, 10)])
+    history = catalogue.numbering_history(SSID)
+    assert history.next_free() == 11
+    assert catalogue.numbering_history(SSID, automorph_series_lengths=[40]).next_free() == 41

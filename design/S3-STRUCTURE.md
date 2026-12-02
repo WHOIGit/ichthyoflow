@@ -105,8 +105,9 @@ fullframe_fullres/{site}/{ffid}.png                       authoritative fullfram
 fullframe_heightmaps/{site}/{ffid}.heightmap.npz          float32 array "heightmap", -1 = no data
 fullframe_labelstudio/{site}/{ffid}.labelstudio.webp      1/2 size, Lanczos, WebP q90
 fullframe_annotated/{site}/{ffid}.annotated.jpg           1/4 size, Lanczos, JPEG q90 4:4:4,
-                                                          ROI boxes + roi-number+class labels ("001-T") annotations
-                                                          Regenerated when roi_chips and labels are re-evaluated
+                                                          per current ROI, in class colour: canonical cut solid +
+                                                          "001-T" label, tight box dotted, mask outline dotted
+                                                          Regenerated (replaced) whenever ROI or mask states change
 fullframe_zarr/                                           RESERVED for future development 
                                                           (chunked image+heightmap multiscale arrays)
 

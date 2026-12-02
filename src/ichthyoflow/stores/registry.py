@@ -182,7 +182,9 @@ class Registry:
     """Typed operations over the SQL registry. One instance per database."""
 
     def __init__(self, url: str) -> None:
-        self.engine = create_engine(url)
+        # concurrent flows write from several threads: wait for SQLite's lock rather than fail
+        connect_args = {"timeout": 30} if url.startswith("sqlite") else {}
+        self.engine = create_engine(url, connect_args=connect_args)
         if url.startswith("sqlite"):
             # SQLite ignores foreign keys unless asked, per connection
             event.listen(self.engine, "connect", lambda conn, _: conn.execute("PRAGMA foreign_keys=ON"))

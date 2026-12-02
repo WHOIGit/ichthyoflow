@@ -42,6 +42,7 @@ from pydantic import BaseModel
 
 from ichthyoflow.core.keys import roi_number
 from ichthyoflow.core.masks import ENCODING, MaskGeometry
+from ichthyoflow.core.numbering import NumberingHistory
 from ichthyoflow.schemas.catalogue import (
     BoundingBox,
     CatalogueIdentity,
@@ -272,19 +273,34 @@ class Catalogue:
         Returns the index rows written. Re-appending an identical payload is
         harmless: both writes collapse on read.
         """
+        return self.append_many(kind, [payload])
+
+    def append_many(self, kind: RecordType | str, payloads: Sequence[BaseModel]) -> list[dict]:
+        """Append records of one kind in a single write per table.
+
+        Each write call adds one Parquet file per partition, so batching (e.g.
+        all of an ffid's ROI states at once) keeps the file count down.
+        """
         plugin = PLUGINS[RecordType(kind).value]
-        if not isinstance(payload, plugin.payload_model):
-            raise TypeError(f"{plugin.kind} expects {plugin.payload_model.__name__}, got {type(payload).__name__}")
-        identity, prov = self._identity_and_provenance(payload)
-        ff = self.registry.require_fullframe(identity.ffid)
-        data = payload.model_dump(mode="json")
-        envelope = ProvenanceEnvelope(
-            image_id=entity_id(identity), kind=plugin.kind, source=prov.producer_id,
-            timestamp=prov.recorded_at, data=data, instrument=ff.instrument,
-            data_hash=canonical_data_hash(data),
-        )
-        rows = plugin.extract_index_records(envelope)
-        write_provenance(self.store, [envelope], parsers=[])
+        if not payloads:
+            return []
+        instruments: dict[str, str] = {}
+        envelopes, rows = [], []
+        for payload in payloads:
+            if not isinstance(payload, plugin.payload_model):
+                raise TypeError(f"{plugin.kind} expects {plugin.payload_model.__name__}, got {type(payload).__name__}")
+            identity, prov = self._identity_and_provenance(payload)
+            if identity.ffid not in instruments:
+                instruments[identity.ffid] = self.registry.require_fullframe(identity.ffid).instrument
+            data = payload.model_dump(mode="json")
+            envelope = ProvenanceEnvelope(
+                image_id=entity_id(identity), kind=plugin.kind, source=prov.producer_id,
+                timestamp=prov.recorded_at, data=data, instrument=instruments[identity.ffid],
+                data_hash=canonical_data_hash(data),
+            )
+            envelopes.append(envelope)
+            rows.extend(plugin.extract_index_records(envelope))
+        write_provenance(self.store, envelopes, parsers=[])
         self.store.write(plugin.index_table, rows)
         return rows
 
@@ -303,13 +319,22 @@ class Catalogue:
 
     def register_roi_image(self, roiid: str) -> None:
         """Improv child-image record for a numbered ROI (idempotent). Boxes live in roi_state."""
-        ffid = roiid.rsplit("__roi", 1)[0]
-        ff = self.registry.require_fullframe(ffid)
-        if get_image(self.store, roiid, parsers=[], instrument_hint=ff.instrument) is None:
-            write_images(self.store, [ImageRecord(
-                image_id=roiid, timestamp=_utc(ff.acquired_at), instrument=ff.instrument,
-                parent_image_id=ffid, roi_index=roi_number(roiid),
-            )], parsers=[])
+        self.register_roi_images([roiid])
+
+    def register_roi_images(self, roiids: Iterable[str]) -> int:
+        """Child-image records for numbered ROIs not yet registered, in one write; returns how many."""
+        records = []
+        for roiid in roiids:
+            ffid = roiid.rsplit("__roi", 1)[0]
+            ff = self.registry.require_fullframe(ffid)
+            if get_image(self.store, roiid, parsers=[], instrument_hint=ff.instrument) is None:
+                records.append(ImageRecord(
+                    image_id=roiid, timestamp=_utc(ff.acquired_at), instrument=ff.instrument,
+                    parent_image_id=ffid, roi_index=roi_number(roiid),
+                ))
+        if records:
+            write_images(self.store, records, parsers=[])
+        return len(records)
 
     def put_geometry(self, geometry: MaskGeometry, *, site: str, ssid: str) -> bool:
         """Append `geometry` unless its mask_sha256 is present; True if a row was written.
@@ -362,6 +387,18 @@ class Catalogue:
         for row in self.index_rows(RecordType.ROI_STATE, ffid=ffid):
             by_entity[row["entity_id"]].append(row)
         return {e: current_of(rows, "roi_mark") for e, rows in by_entity.items()}
+
+    def numbering_history(self, ssid: str, *, automorph_series_lengths: Iterable[int] = ()) -> NumberingHistory:
+        """Every ROI and object number the slide section has ever used, across all its FFIDs.
+
+        Deleted and split ROIs still count: numbers are never reused. AutoMorph
+        series lengths are not in the catalogue yet, so callers pass them.
+        """
+        rows = self.index_rows(RecordType.ROI_STATE, ssid=ssid)
+        rois = {roi_number(r["roiid"]) for r in rows if r["roiid"]}
+        objs = {int(r["objid"].rsplit("__obj", 1)[1]) for r in rows if r["objid"]}
+        return NumberingHistory(roi_numbers=sorted(rois), obj_numbers=sorted(objs),
+                                automorph_series_lengths=tuple(automorph_series_lengths))
 
     def next_roi_mark(self, entity: str) -> int:
         """The mark a new state of `entity` should carry: one past the highest existing (0 if none)."""

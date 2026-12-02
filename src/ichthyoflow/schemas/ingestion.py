@@ -63,7 +63,7 @@ class FullframeIngestRequest(BaseModel):
     source_image: SourceRef
     """The authoritative image: a PNG is stored byte-for-byte; other formats are converted losslessly to PNG."""
     source_heightmap: SourceRef | None = None
-    """Keyence height export (2-D float32 `.npy`); absent when acquired without one."""
+    """Height export (2-D float32 `.npy`, or `.npz` with one array); stored as NPZ. Absent when acquired without one."""
     acquired_at: datetime
     instrument: Identifier
     pixel_size_um: float | None = Field(default=None, gt=0)

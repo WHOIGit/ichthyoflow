@@ -54,3 +54,17 @@ def test_heightmap_must_be_2d_float32(tmp_path):
     np.save(tmp_path / "h.npy", np.zeros((4, 4), dtype=np.float64))
     with pytest.raises(ValueError, match="float32"):
         write_heightmap_npz(tmp_path / "h.npy", tmp_path / "h.npz")
+
+
+def test_npz_source_is_accepted_and_restandardized(tmp_path):
+    h = np.random.default_rng(2).normal(size=(9, 7)).astype(np.float32)
+    np.savez(tmp_path / "src.npz", heightmap=h)  # e.g. a heightmap already packaged on VAST
+    assert write_heightmap_npz(tmp_path / "src.npz", tmp_path / "out.heightmap.npz") == (7, 9)
+    with np.load(tmp_path / "out.heightmap.npz") as z:
+        assert np.array_equal(z["heightmap"].view(np.uint32), h.view(np.uint32))
+
+
+def test_npz_with_several_arrays_is_refused(tmp_path):
+    np.savez(tmp_path / "src.npz", a=np.zeros((2, 2), np.float32), b=np.zeros((2, 2), np.float32))
+    with pytest.raises(ValueError, match="one array"):
+        write_heightmap_npz(tmp_path / "src.npz", tmp_path / "out.npz")

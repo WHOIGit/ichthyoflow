@@ -592,18 +592,25 @@ the dispatched ROI state's box SHALL keep the dispatched box exactly.
 
 ### Requirement: Annotated fullframes are derived review renditions
 The system SHALL store annotated fullframes at
-`fullframe_annotated/{site}/{ffid}.annotated.jpg`, rendered from the
-full-resolution image at one quarter of its width and height, rounded down,
-using Lanczos resampling, and encoded as JPEG at quality 90 without chroma
-subsampling. ROI boxes SHALL be scaled to the rendition and drawn after
-resampling. Annotated fullframes SHALL be regenerable from the catalogue and
-SHALL NOT be an authority for ROI state.
+`fullframe_annotated/{site}/{ffid}.annotated.jpg`: the full-resolution image
+at one quarter size (rounded down, Lanczos), JPEG quality 90 without chroma
+subsampling, with each numbered ROI's current state drawn after resampling
+in its class colour. They SHALL be regenerable from the catalogue and SHALL
+NOT be an authority for ROI state.
 
 #### Scenario: Annotated rendition quarters the fullframe
 - **WHEN** a 21106 x 19799 fullframe is annotated
 - **THEN** its `.annotated.jpg` SHALL be 5276 x 4949 pixels
 - **AND** each ROI box SHALL be drawn at one quarter of its catalogue
   coordinates
+
+#### Scenario: Annotated rendition shows the cut, the box, and the mask
+- **WHEN** ROI 7, a tooth with a current mask, is annotated
+- **THEN** its padded canonical cut SHALL be drawn as a solid box labelled
+  `007-T` (`{n:03}-{class letter}`)
+- **AND** its tight box SHALL be drawn as a dotted box
+- **AND** its current mask's outline SHALL be drawn as a dotted line; an ROI
+  without a mask SHALL show only its cut and box
 
 ### Requirement: Annotated ROI boxes use fixed class styling
 Each ROI SHALL be drawn as a 2-pixel box in its class colour: lime for tooth,

@@ -15,7 +15,7 @@
 #   access_key, secret_key  dev-only credentials, generated once (mode 600)
 #   storage.toml          cocostudio-style [[storage]] entry for StoreConfig.from_storage_toml
 #   rustfs.log, rustfs.pid
-# S3 API http://127.0.0.1:9000 ; console http://127.0.0.1:9001
+# S3 API http://127.0.0.1:9000 ; console http://127.0.0.1:9001/rustfs/console/
 set -euo pipefail
 
 cd "$(dirname "$0")/.."
@@ -75,7 +75,7 @@ except ClientError:
     client.create_bucket(Bucket=cfg.bucket)
     print(f"created bucket {cfg.bucket}")
 EOF
-    echo "rustfs up: S3 http://$ADDR  console http://$CONSOLE  (pid $(cat $DIR/rustfs.pid))"
+    echo "rustfs up: S3 http://$ADDR  console http://$CONSOLE/rustfs/console/  (pid $(cat $DIR/rustfs.pid))"
     echo "config:    StoreConfig.from_storage_toml('$DIR/storage.toml')  -> $BUCKET/$ROOT_PREFIX"
     echo "console login: access key / secret key in $DIR/"
     ;;
