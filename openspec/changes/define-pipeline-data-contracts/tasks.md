@@ -20,13 +20,13 @@
 ## 3. SQL/OLTP reference and workflow registry
 
 - [ ] 3.1 Define SQL models and migrations for sites, samples, slide sections, instruments, imaging configurations, datasets, and fullframe registrations; verify foreign-key and uniqueness constraints preserve `site → sample → ssid → ffid` lineage.
-- [ ] 3.2 Implement registration and lookup operations for fullframes and ingest tasks; verify a registered `ffid` is bound to exactly one `ssid` before scientific products are written.
-- [ ] 3.3 Implement SQL review-dispatch and review-import ledger records containing target revisions, Label Studio IDs, export references, and checksums; verify a repeated export checksum cannot create a duplicate import record.
+- [x] 3.2 Implement registration and lookup operations for fullframes and ingest tasks; verify a registered `ffid` is bound to exactly one `ssid` before scientific products are written.
+- [x] 3.3 Implement SQL review-dispatch and review-import ledger records containing target revisions, Label Studio IDs, export references, and checksums; verify a repeated export checksum cannot create a duplicate import record.
 - [ ] 3.4 Implement incomplete-task reconciliation across SQL, S3, and columnar writes; verify a failed ingest or review import can retry using durable identifiers without duplicating scientific history.
 
 ## 4. Catalogue and Improv integration
 
-- [ ] 4.1 Implement append-only catalogue writers and readers for ROI state (including split/merge parent revisions) and mask state; verify current state resolves from the highest applicable mark, with human states outranking later inference states, without mutating prior rows.
+- [x] 4.1 Implement append-only catalogue writers and readers for ROI state (including split/merge parent revisions) and mask state; verify current state resolves from the highest applicable mark, with human states outranking later inference states, without mutating prior rows.
 - [ ] 4.1b Implement the optional skip flag that excludes FFIDs with human ROI, mask, or morphotype states from detection, mask, and morphotype inference; verify that without it inference on human-annotated FFIDs (including morphotype revisions) is appended but does not become current, and that with it those FFIDs are reported as skipped.
 - [ ] 4.1c Skip ROI heightmap products with a logged error when the fullframe heightmap shape differs from the fullframe; verify chips and mask products are still produced.
 - [ ] 4.2 Write scientific records as Improv provenance envelopes (`kind` = record type, `image_id` = `roiid`, full typed payload with config/checksums in `data`), register ROI image records under their `ffid`, and implement one Improv plugin index table per kind (`roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`, `morphotype_denticle`, `canonical_publication`) with common columns, queryable fields, and `data_hash`; verify a round trip preserves the payload, registered `site`/`ssid`/`ffid` identifiers, and queryable fields, that an index row resolves to its envelope, and that a retried write with a fixed payload deduplicates to one envelope and one index row.

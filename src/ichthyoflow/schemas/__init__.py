@@ -5,6 +5,7 @@ from .catalogue import (
     CanonicalPublication,
     CatalogueAction,
     CatalogueIdentity,
+    DraftIdentity,
     MarkedRevision,
     ProcessingProvenance,
     ProducerKind,
@@ -47,6 +48,7 @@ from .staging import (
 __all__ = [
     "CatalogueAction",
     "CatalogueIdentity",
+    "DraftIdentity",
     "MarkedRevision",
     "ProcessingProvenance",
     "ProducerKind",

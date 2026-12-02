@@ -11,6 +11,7 @@ from .catalogue import (
     BoundingBox,
     CatalogueAction,
     CatalogueIdentity,
+    DraftIdentity,
     Identifier,
     ProcessingProvenance,
     ProducerKind,
@@ -104,11 +105,15 @@ class RoiDetectionResult(BaseModel):
 
 
 class RoiRevisionInput(BaseModel):
-    """One ROI state that a commit task converts into catalogue records."""
+    """One ROI state that a commit task converts into catalogue records.
+
+    `identity` is a `DraftIdentity` until the ROI is validated and numbered;
+    validation appends a new state under the `roiid` with the draft state as parent.
+    """
 
     model_config = ConfigDict(frozen=True)
 
-    identity: CatalogueIdentity
+    identity: CatalogueIdentity | DraftIdentity
     roi_mark: int = Field(ge=0)
     roi_revision_id: Identifier
     parent_roi_revision_id: Identifier | None = None

@@ -62,7 +62,7 @@ class CatalogueAction(StrEnum):
 
 
 class RecordType(StrEnum):
-    """Scientific record kinds; each has its own append-only columnar table."""
+    """Scientific record kinds: Improv provenance `kind`s, each with its own index table."""
 
     ROI_STATE = "roi_state"
     MASK_STATE = "mask_state"
@@ -109,6 +109,37 @@ class CatalogueIdentity(BaseModel):
         if not self.objid.startswith(self.ssid):
             raise ValueError("objid must begin with ssid")
         return self
+
+
+class DraftIdentity(BaseModel):
+    """Identity of an unvalidated ROI: no ROI number, `roiid`, or `objid` yet.
+
+    `draft_id` is `{ffid}__draft_{roi_coords}` of the draft's box.
+    """
+
+    model_config = ConfigDict(frozen=True)
+
+    site: Identifier
+    ssid: Identifier
+    ffid: Identifier
+    draft_id: Identifier
+
+    @model_validator(mode="after")
+    def validate_lineage(self) -> "DraftIdentity":
+        if not self.ffid.startswith(self.ssid):
+            raise ValueError("ffid must begin with ssid")
+        if not self.draft_id.startswith(f"{self.ffid}__draft_"):
+            raise ValueError("draft_id must be {ffid}__draft_{roi_coords}")
+        return self
+
+    @property
+    def entity_id(self) -> str:
+        return self.draft_id
+
+
+def entity_id(identity: "CatalogueIdentity | DraftIdentity") -> str:
+    """The id a record's history is kept under: the `roiid`, or the draft id."""
+    return identity.draft_id if isinstance(identity, DraftIdentity) else identity.roiid
 
 
 class S3ObjectRef(BaseModel):
