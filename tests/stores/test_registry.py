@@ -95,3 +95,18 @@ def test_dispatch_is_recorded_once(registry):
               ls_project_id="20", ls_task_id="7")
     registry.record_dispatch(**kw)
     assert registry.record_dispatch(**kw).dispatch_id == "d1"
+
+
+def test_missing_fact_can_be_filled_in_later_but_not_changed(registry):
+    register_fixture_ffid(registry)  # first ingest: no height export available yet
+    row = register_fixture_ffid(registry, heightmap_key="fullframe_heightmaps/ODP-1260/x.heightmap.npz")
+    assert row.heightmap_key == "fullframe_heightmaps/ODP-1260/x.heightmap.npz"
+    with pytest.raises(RegistrationError):
+        register_fixture_ffid(registry, heightmap_key="fullframe_heightmaps/ODP-1260/other.npz")
+
+
+def test_focus_area_is_part_of_the_ffid(registry):
+    row = register_fixture_ffid(registry, ffid=f"{SSID}_fa1_Z200", focus_area=1)
+    assert row.focus_area == 1
+    with pytest.raises(RegistrationError):
+        register_fixture_ffid(registry, ffid=f"{SSID}_fa2_Z200", focus_area=1)

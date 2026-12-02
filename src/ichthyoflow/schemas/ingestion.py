@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from enum import StrEnum
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .catalogue import (
     BoundingBox,
@@ -28,20 +28,48 @@ class RoiClass(StrEnum):
     OTHER = "other"
 
 
+class LocalFileRef(BaseModel):
+    """A source file on the local filesystem (e.g. an instrument export awaiting ingest)."""
+
+    model_config = ConfigDict(frozen=True)
+
+    path: str = Field(min_length=1)
+
+    @field_validator("path")
+    @classmethod
+    def validate_absolute(cls, value: str) -> str:
+        if not value.startswith("/"):
+            raise ValueError("local source paths must be absolute")
+        return value
+
+
+SourceRef = S3ObjectRef | LocalFileRef
+"""Where an ingest source lives: an S3 object or a local file."""
+
+
 class FullframeIngestRequest(BaseModel):
-    """Source files and metadata supplied to the fullframe ingestion flow."""
+    """Source files and metadata supplied to the fullframe ingestion flow.
+
+    Registration facts (internal id, sample, Nof, zoom, focus area) are read
+    from `ffid` itself (`core.ids.parse_ffid`); the request carries only what
+    the id cannot encode.
+    """
 
     model_config = ConfigDict(frozen=True)
 
     site: Identifier
     ssid: Identifier
     ffid: Identifier
-    source_tiff: S3ObjectRef
-    source_heightmap_csv: S3ObjectRef | None = None
-    """Absent when the fullframe was acquired without a height export."""
+    source_image: SourceRef
+    """The authoritative image: a PNG is stored byte-for-byte; other formats are converted losslessly to PNG."""
+    source_heightmap: SourceRef | None = None
+    """Keyence height export (2-D float32 `.npy`); absent when acquired without one."""
     acquired_at: datetime
     instrument: Identifier
-    pixel_size_um: float = Field(gt=0)
+    pixel_size_um: float | None = Field(default=None, gt=0)
+    slide_id: Identifier | None = None
+    ff_original_file: str | None = None
+    """Legacy export filename and tokens, kept as registration metadata only."""
 
     @model_validator(mode="after")
     def validate_ffid_lineage(self) -> "FullframeIngestRequest":

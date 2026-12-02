@@ -89,7 +89,8 @@ class Fullframe(Base):
 
     ffid: Mapped[str] = mapped_column(String, primary_key=True)  # PK: one ffid -> exactly one ssid
     ssid: Mapped[str] = mapped_column(ForeignKey("slide_section.ssid"), nullable=False)
-    zoom: Mapped[str] = mapped_column(String, nullable=False)  # Z200
+    zoom: Mapped[str] = mapped_column(String, nullable=False)  # Z200, or legacy X5
+    focus_area: Mapped[int | None] = mapped_column(Integer)  # n of a `_fa{n}` focus-area re-image
     instrument: Mapped[str] = mapped_column(String, nullable=False)
     acquired_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
     pixel_size_um: Mapped[float | None] = mapped_column(Float)
@@ -213,6 +214,7 @@ class Registry:
         ffid: str,
         zoom: str,
         instrument: str,
+        focus_area: int | None = None,
         acquired_at: datetime,
         width: int,
         height: int,
@@ -226,15 +228,18 @@ class Registry:
     ) -> Fullframe:
         """Register `ffid` and any missing site/sample/slide-section rows above it.
 
-        Idempotent: re-registering identical facts returns the existing row;
-        registering conflicting facts (another ssid, size, key, ...) raises.
+        Idempotent: re-registering identical facts returns the existing row.
+        A fact registered as missing (None, e.g. `heightmap_key` before the
+        height export was available) may be filled in later; a fact once set
+        may not change (another ssid, size, key, ...), which raises.
         """
         ssid = expected_ssid(site, sample, nof, internal_id)
-        if ffid != f"{ssid}_{zoom}":
-            raise RegistrationError(f"ffid {ffid!r} is not {{ssid}}_{{zoom}} = {ssid}_{zoom}")
+        want_ffid = f"{ssid}{'' if focus_area is None else f'_fa{focus_area}'}_{zoom}"
+        if ffid != want_ffid:
+            raise RegistrationError(f"ffid {ffid!r} is not {{ssid}}[_fa{{n}}]_{{zoom}} = {want_ffid}")
         sample_id = f"{site}__{sample}"
         wanted = dict(
-            ssid=ssid, zoom=zoom, instrument=instrument, acquired_at=acquired_at, width=width,
+            ssid=ssid, zoom=zoom, focus_area=focus_area, instrument=instrument, acquired_at=acquired_at, width=width,
             height=height, ff_key=ff_key, heightmap_key=heightmap_key, pixel_size_um=pixel_size_um,
             slide_id=slide_id, ff_original_file=ff_original_file,
         )
@@ -249,9 +254,13 @@ class Registry:
             existing = s.get(Fullframe, ffid)
             if existing is not None:
                 diffs = {k: (getattr(existing, k), v) for k, v in wanted.items()
-                         if _norm(getattr(existing, k)) != _norm(v)}
+                         if v is not None and getattr(existing, k) is not None
+                         and _norm(getattr(existing, k)) != _norm(v)}
                 if diffs:
                     raise RegistrationError(f"{ffid} already registered with different facts: {diffs}")
+                for k, v in wanted.items():
+                    if v is not None and getattr(existing, k) is None:
+                        setattr(existing, k, v)  # fill in a fact that was missing
                 return existing
             row = Fullframe(ffid=ffid, **wanted)
             s.add(row)

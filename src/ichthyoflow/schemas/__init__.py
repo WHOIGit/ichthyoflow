@@ -16,6 +16,7 @@ from .catalogue import (
 )
 from .ingestion import (
     FullframeIngestRequest,
+    LocalFileRef,
     FullframeProducts,
     RoiClass,
     RoiDetectionRequest,
@@ -61,6 +62,7 @@ __all__ = [
     "FeatureExtractionRequest",
     "FeatureExtractionResult",
     "FullframeIngestRequest",
+    "LocalFileRef",
     "FullframeProducts",
     "HumanMorphotypeAnnotation",
     "MaskCandidate",
