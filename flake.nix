@@ -29,15 +29,32 @@
             pkgs.zlib
           ];
 
+          # The venv is derived state: nix develop (re)creates it to match flake.nix
+          # and pyproject.toml. Don't pip-install by hand; edit pyproject.toml and
+          # re-enter the shell. To start clean: rm -rf .venv && nix develop
           shellHook = ''
+            # Recreate the venv if it was built from a different Python than this flake's.
+            if [ -d .venv ] && ! grep -q "^home = ${python}/bin$" .venv/pyvenv.cfg 2>/dev/null; then
+              echo "Python changed; recreating .venv..."
+              rm -rf .venv
+            fi
             if [ ! -d .venv ]; then
               echo "Creating virtual environment..."
               ${python}/bin/python -m venv .venv
             fi
             source .venv/bin/activate
-            if ! python -c "import ichthyoflow, prefect, improv" 2>/dev/null; then
-              echo "Installing ichthyoflow[dev] from pyproject.toml..."
-              pip install -e '.[dev]' --quiet
+
+            # Reinstall whenever pyproject.toml changes. The stamp is written only after
+            # a successful install, so an interrupted install is retried on next entry.
+            stamp=.venv/.pyproject.sha256
+            want=$(sha256sum pyproject.toml | cut -d' ' -f1)
+            if [ "$(cat "$stamp" 2>/dev/null)" != "$want" ]; then
+              echo "pyproject.toml changed; installing ichthyoflow[dev]..."
+              if pip install -e '.[dev]' --quiet; then
+                echo "$want" > "$stamp"
+              else
+                echo "pip install failed; fix pyproject.toml and re-enter the shell" >&2
+              fi
             fi
             echo "ichthyoflow dev shell (Python $(python --version 2>&1 | cut -d' ' -f2))"
           '';

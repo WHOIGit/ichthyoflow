@@ -267,8 +267,9 @@ from inference.
 
 - [Eight-character mask hash collision] → Retain and verify the complete
   SHA-256 checksum before writing or reusing an object key.
-- [The S3 target may not honour conditional writes (`If-None-Match: *`);
-  VAST support is unverified] → Never-overwrite and collision checks SHALL NOT
+- [The S3 target does not honour conditional writes: VAST (`paleofishes`
+  bucket, probed 2026-12-02 with `scripts/probe_s3.py`) silently ignores
+  `If-None-Match: *` and overwrites; RustFS honours it] → Never-overwrite and collision checks SHALL NOT
   depend on them: writers HEAD the key and compare its `x-amz-meta-sha256`
   before a PUT. Content-addressed keys make a lost race harmless (both writers
   write identical bytes). A conditional PUT may be added only as an optional
