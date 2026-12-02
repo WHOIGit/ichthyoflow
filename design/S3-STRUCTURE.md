@@ -17,8 +17,11 @@ This file is the quick human-readable map. Live copy: `/srv/paleofishes/ichthyol
   - alternate form: `core_hole` omitted when unknown, eg. `3H_4W_45-48cm`
 
 `internal_id` is a per-site serial (3 digit, zero padded), eg: `002`
-  - sometimes with a `L` or `M` prefix, eg `L001`, `M001` 
-  - sometimes with a `-1` or `-2` suffix, eg: `016-1`, `016-2`
+  - optional series prefix letter, eg `L001`, `M001`; a site with several internal-id
+    series gives each its own letter, eg ODP-1209 `C025` (slide CP07) vs `D025B` (slide DP55)
+  - optional suffix letter `A`-`E` for siblings of one number: legacy `-n` becomes the nth
+    letter (`015-1`..`015-5` -> `015A`..`015E`), an unsuffixed sibling becomes `A`,
+    a lone suffix is dropped (`006F` -> `006`)
 
 `ssid  = {internal_id}__{site}__{sample}__{Nof}`
   - slide-section id: the part of a slide filled by a sample (or part of a sample)
@@ -26,9 +29,14 @@ This file is the quick human-readable map. Live copy: `/srv/paleofishes/ichthyol
   - `N-of-` is ordinal per sample, overflowing hole to hole
   - note: non-drilling sites may forego having an internal_id, eg: `TN449-3GC__104-106cm__N1of1`
 
-`ffid  = {ssid}_{zoom}`
-  - one image of a slide section; `zoom = Z###`
+`ffid  = {ssid}[_fa{n}]_{zoom}`
+  - one image of a slide section; `zoom = Z###`, or legacy `X5` for Yale Hull-lab frames
   - eg: `105__ODP-886__C_7H_5W_65-68cm__N2of3_Z200`
+  - `_fa{n}` marks a focus area: a one-off re-image of part of a slide section
+    (eg one big tooth), numbered per ssid across all zooms (`fa1_X5`, then `fa2_Z500`)
+  - eg: `069__DSDP-596__3H_3W_80-83cm__N1of2_fa1_X5`
+  - the ssid prefix is untouched, so a focus area's objects keep the slide section's
+    `objid`s (`...__N1of2__obj00003`)
   
 `roiid = {ffid}__roi{n:05}`
   - region within an ffid image
@@ -58,6 +66,21 @@ canonical ROI products cover the padded canonical crop, rule `avg10`: the tight 
   (COCO RLE over its tight box in fullframe coords, see `mask-geometry-contracts`), not of PNG bytes
   - the full digest is kept in catalogue
   - used in `roi_staging` to identify different mask variations of a roi object
+
+
+## Canonical vs staging: who reads what
+
+| | canonical (`roi_chips/`, `roi_masks/`, ...) | staging (`roi_staging/`) |
+|---|---|---|
+| audience | people, external consumers, dataset exports | pipeline processes |
+| addressed by | `roiid` (stable, human-findable) | recipe: renderer version + ffid + roi number + `roi_coords` [+ `mask_hash`] |
+| crop | padded `avg10` | any; inference reads the tight box |
+| content at a key | replaced on republish (`canonical_publication` record + SHA-256 tracks it) | never changes; wiped and rebuilt identically |
+| catalogue | `canonical_publication` lists keys + checksums | no keys stored, recipes only |
+
+Rule: canonical products are pipeline *outputs*, never pipeline *inputs*. A process that
+reads a ROI image renders/reads it from staging, because a canonical key can change content
+under it and holds the padded crop, not the box the catalogue describes.
 
 
 ## Layout
@@ -101,7 +124,8 @@ roi_staging/v{renderer_version}/{site}/{ffid}/roi{n:05}/{roi_coords}/
         heightmap.npy
 
 # Frozen Assets
-dataset_exports/{dataset_name}/         frozen copies + manifest (source key, SHA-256);
+dataset_exports/{dataset_name}/         frozen copies in the canonical folder structure + manifest
+                                        (file name, SHA-256); files need not match current canonical;
                                         not group-writable once finalized
 ```
 
@@ -163,7 +187,7 @@ NOTE 2: image versions
     Multiple images of one slide section coexist under the same {site}/, distinguished by ffid
     (e.g. Z150 and Z200). Same slide imaged on different instruments (e.g. DSDP-596 Yale Hull
     lab vs Harvard Keyence) shares the ssid; how their ffids differ beyond zoom is still open
-    (see SCRATCH/ichthyolith_imagery_migration_v2/needs_review_latex.pdf).
+    (see SCRATCH/ichthyolith_imagery_migration_v2/needs_review_v6.md).
     Later/one-day: good exercise for obj matching and for finding missing teeth after
     cross-country travel.
 
@@ -174,5 +198,12 @@ NOTE 3: physical slides
     Another sample on the same slide may be N1of1 without conflict because its sample differs.
 
 NOTE 4: not yet defined
-    - One-off high-resolution object scans (formerly special/{objid}/highres.png) have no key yet.
-    - Re-imagings of a slide-section at a same zoom-level currently cannot be identified
+    - One-off high-resolution object scans (formerly special/{objid}/highres.png) are now
+      focus-area fullframes (`{ssid}_fa{n}_{zoom}`) under the ordinary prefixes; their ROIs adopt
+      object numbers through cross-image object matching.
+    - Canonical-object and special-object keys (objid-addressed products) have no key yet.
+    - Re-imagings of a slide-section at a same zoom-level get no distinct ffid. The new image
+      replaces the ffid through an explicit replace-fullframe flow (never a silent overwrite),
+      which purges `roi_staging/*/{site}/{ffid}/` (every renderer version, since staging keys
+      are recipes over the fullframe) and reprocesses downstream imagery; its old ROI boxes no
+      longer describe the image. Anything published was already frozen in `dataset_exports/`.

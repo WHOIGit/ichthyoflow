@@ -3,7 +3,7 @@
 ## 1. Shared data and storage contracts
 
 - [x] 1.1 Create the `schemas/` package and shared catalogue models for `ssid`, `ffid`, `roiid`, `objid`, S3 references, provenance, ROI actions, and marked append-only records; verify validation accepts canonical IDs and rejects malformed IDs.
-- [ ] 1.2 Implement the canonical `roi_coords` encoder/decoder using fixed-width hexadecimal `x1`, `y1`, `x2`, `y2` coordinates; verify round trips at image bounds and produces the agreed 16-character value.
+- [x] 1.2 Implement the canonical `roi_coords` encoder/decoder using fixed-width hexadecimal `x1`, `y1`, `x2`, `y2` coordinates; verify round trips at image bounds and produces the agreed 16-character value.
 - [ ] 1.3 Implement fullframe, ROI-chip, hash-addressed mask, canonical-object, and special-object S3-key builders; verify generated keys match the agreed storage structure.
 - [ ] 1.3b Port `order_localizations` from `../roi_numbering.py` (and its tests from `../test_roi_numbering.py`) into the package and build ROI-number assignment on it (next free number per fullframe, AutoMorph series offset, no reuse after deletion or split); verify the spec's reading-order and continuation scenarios.
 - [ ] 1.3c Implement cross-image object matching for a new FFID of an existing slide section: wrap `localize_approx` from `reverse-localization/src/reverse_localization/approx_localize.py` with pixel-size rescaling, fit a similarity transform with outlier rejection, map object boxes, match new ROIs at IoU >= 0.5, and queue uncertain, many-to-one, and missed-object cases for review; verify matched ROIs adopt object numbers, unmatched ROIs continue from the slide section's next free number, and a shifted/rotated synthetic reimaging recovers every association.
@@ -59,6 +59,11 @@
 - [ ] 6.1b Implement Label Studio box conversion through full-resolution width/height with nearest-pixel (halves up) rounding, keeping the dispatched box when every imported edge is within 2 px; verify odd-sized fullframes round-trip exactly, class-only edits keep `roi_coords`, and a 3 px edit is kept.
 - [ ] 6.2 Implement asynchronous mask review-task creation and export import through the SQL review ledger; verify a human-corrected mask appends a parent-linked revision and a new mask mark.
 - [ ] 6.3 Implement asynchronous morphotype review-task creation and export import through the SQL review ledger; verify the human result links to its inference seed and stores no confidence values.
+
+## 6b. Maintenance flows
+
+- [ ] 6b.1 Implement the `replace_fullframe` flow for a same-zoom re-image of an existing `ffid`; verify it purges `roi_staging/*/{site}/{ffid}/` for every renderer version, that old ROI boxes are not used on the new image until detection or object matching runs, and that ordinary ingestion refuses to overwrite a different image at an existing fullframe key.
+- [ ] 6b.2 Implement a development-only `apply_naming_rules` flow that maps old to new IDs after a naming-rule change, moves S3 keys, rewrites catalogue IDs, and purges affected staging; verify a dry run lists every change and a second run is a no-op.
 
 ## 7. Integration validation and documentation
 

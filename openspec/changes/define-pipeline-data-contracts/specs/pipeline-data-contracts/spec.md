@@ -66,18 +66,35 @@ label.
 - **AND** the `ffid` SHALL be `TN449-3GC__104-106cm__N1of1_Z200`
 
 ### Requirement: Internal identifiers are formatted per-site serials
-The system SHALL format `internal_id` as the serial number zero-padded to
-three digits, either prefixed by the letter `L` or `M`, or followed by an
-optional suffix `-1` or `-2`. A lettered `internal_id` SHALL NOT carry a dash
-suffix. An `internal_id` SHALL be unique within its site and MAY repeat
+The system SHALL format `internal_id` as an optional series prefix (an
+uppercase letter), the serial number zero-padded to three digits, and an
+optional suffix letter `A`-`E`. `L` and `M` are series prefixes; where a site
+has more than one internal-id series (told apart by slide id, or a site
+revisited later), each series SHALL receive its own prefix letter so the
+series stay distinct. Internal IDs of one number within one series that are
+told apart by a legacy suffix SHALL carry a suffix letter: a legacy `-n`
+becomes the nth letter, an unsuffixed one beside lettered ones becomes `A`,
+existing letters are kept, and a suffix with no sibling is dropped. An
+`internal_id` SHALL be unique within its site and series and MAY repeat
 across sites.
 
 #### Scenario: Internal identifier variants are normalized
-- **WHEN** legacy internal identifiers `2`, `L1`, and `16-2` are registered
-- **THEN** their `internal_id` values SHALL be `002`, `L001`, and `016-2`
+- **WHEN** legacy internal identifiers `2` and `L1` are registered
+- **THEN** their `internal_id` values SHALL be `002` and `L001`
+
+#### Scenario: Legacy suffixes become letters
+- **WHEN** ODP-1209 DP-series internal identifiers `14`, `14B`, `14C`;
+  `15-1` to `15-5`; `16`, `16-2`; `25B`, `25C`; and a lone `6F` are registered
+- **THEN** their `internal_id` values SHALL be `D014A`, `D014B`, `D014C`;
+  `D015A` to `D015E`; `D016A`, `D016B`; `D025B`, `D025C`; and `D006`
+
+#### Scenario: A site with two internal-id series prefixes each series
+- **WHEN** ODP-1209 slide `CP07` internal ID `25` and slide `DP55` internal ID
+  `25B` are registered
+- **THEN** their `internal_id` values SHALL be `C025` and `D025B`
 
 #### Scenario: Malformed internal identifiers are rejected
-- **WHEN** an internal identifier `A1`, `L1-2`, or `16-3` is registered
+- **WHEN** an internal identifier `A1x`, `L1-2`, or `16-9` is registered
 - **THEN** registration SHALL fail
 
 #### Scenario: Internal identifiers repeat across sites
@@ -86,8 +103,29 @@ across sites.
 
 ### Requirement: Image, ROI, and object identifiers extend the slide section
 The system SHALL form `ffid = {ssid}_{zoom}`, where `zoom` is `Z` followed by
-the integer magnification, with no lowercase `z` and no trailing `x`. The
-system SHALL form `roiid = {ffid}__roi{n:05}` and `objid = {ssid}__obj{n:05}`.
+the integer magnification, with no lowercase `z` and no trailing `x`; Yale
+Hull-lab frames keep their legacy zoom `X{n}`. A focused re-image of an area
+of a slide section (a focus area) SHALL keep the slide section's `ssid` and
+insert `_fa{n}` before the zoom: `ffid = {ssid}_fa{n}_{zoom}`, with `n` numbered
+per `ssid` across all zooms. The system SHALL form
+`roiid = {ffid}__roi{n:05}` and `objid = {ssid}__obj{n:05}`.
+
+#### Scenario: A focus area shares its slide section's ssid
+- **WHEN** the big tooth of slide section `069__DSDP-596__3H_3W_80-83cm__N1of2`
+  is re-imaged at X5 as focus area 1
+- **THEN** its `ffid` SHALL be `069__DSDP-596__3H_3W_80-83cm__N1of2_fa1_X5`
+- **AND** its objects SHALL share `objid` values with that slide section's
+  other FFIDs
+
+#### Scenario: Focus areas are numbered per slide section
+- **WHEN** slide section `069__DSDP-596__3H_3W_80-83cm__N1of2` already has
+  focus area `fa1_X5` and a second area is imaged at `Z500`
+- **THEN** the new `ffid` SHALL end in `__N1of2_fa2_Z500`
+
+#### Scenario: Yale Hull-lab frames keep the X zoom
+- **WHEN** a Yale Hull-lab frame with legacy zoom `X5` is registered
+- **THEN** its `zoom` SHALL be `X5`
+- **AND** a Yale Hull-lab legacy zoom typo `X6` to `X10` SHALL normalize to `X5`
 
 #### Scenario: ROI and object identifiers share an ordinal
 - **WHEN** ROI number 1 is detected in `TN449-3GC__104-106cm__N1of1_Z200`
@@ -262,9 +300,9 @@ Other legacy filename tokens SHALL be retained only in `ff_original_file`.
   `ODP-1209C-DP37-16-2-11H-3W-130-132cm_picked_N1of2_z200x_2d.png` is
   registered
 - **THEN** its fields SHALL be `site_type` `ODP`, `site_number` `1209`,
-  `core_hole` `C`, `slide_id` `DP37`, `internal_id` `016-2`, `core_type`
+  `core_hole` `C`, `slide_id` `DP37`, `internal_id` `D016B`, `core_type`
   `11H`, `core_section_half` `3W`, and `core_topbottom_depth` `130-132cm`
-- **AND** its `ffid` SHALL be `016-2__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200`
+- **AND** its `ffid` SHALL be `D016B__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200`
 - **AND** `picked` SHALL be retained only in `ff_original_file`
 
 #### Scenario: Legacy site without a hole and a lettered internal ID
@@ -654,6 +692,44 @@ deleted in whole or in part and SHALL be rebuilt on demand.
 - **WHEN** an ROI or mask state is appended
 - **THEN** it SHALL hold the box and `mask_sha256` needed to derive its staged
   products and SHALL NOT hold a `roi_staging/` key
+
+### Requirement: Canonical products are outputs, never pipeline inputs
+Canonical ROI products (`roi_chips/`, `roi_masks/`, `roi_masked/`,
+`roi_heightmap_masked/`, `roi_heightmap_arrays/`) are for people, external
+consumers, and dataset exports. A pipeline process that needs an ROI image
+SHALL read it from `roi_staging/` (rendering it if absent) or from the
+fullframe, and SHALL NOT read a canonical ROI key, because a canonical key is
+replaced on republication and holds the padded crop rather than the
+catalogue box.
+
+#### Scenario: Inference reads staging, not the canonical chip
+- **WHEN** a mask or morphotype process needs the chip of an ROI that has a
+  canonical chip
+- **THEN** it SHALL read the staged chip of the ROI's box
+- **AND** it SHALL NOT read the `roi_chips/` key
+
+#### Scenario: Dataset exports are frozen copies
+- **WHEN** a dataset is exported
+- **THEN** its files SHALL be laid out in the canonical folder structure
+  beneath `dataset_exports/{dataset_name}/`, with a manifest of each file's
+  name and SHA-256
+- **AND** a file MAY differ from the current canonical product of its
+  `roiid`, and later republication SHALL NOT change the export
+
+### Requirement: Replacing a fullframe is an explicit operation
+A re-image of a slide section at the same zoom MAY replace the image of an
+existing `ffid`. The replacement SHALL be performed only by a dedicated
+replace-fullframe flow, never by a silent overwrite. That flow SHALL purge
+`roi_staging/*/{site}/{ffid}/` for every renderer version before new staged
+products are rendered, and SHALL treat the fullframe's existing ROI boxes as
+not describing the new image until detection or object matching has run on it.
+
+#### Scenario: Replacing a fullframe purges its staging
+- **WHEN** the image of `ffid` `F` is replaced through the replace-fullframe flow
+- **THEN** no product staged from the earlier image SHALL remain beneath any
+  `roi_staging/v{renderer_version}/{site}/F/` prefix
+- **AND** an ingest that finds a different image already stored at `F`'s
+  fullframe key SHALL fail rather than overwrite it
 
 ### Requirement: Staging keys carry the renderer version
 The renderer version SHALL be a positive integer defined once in the

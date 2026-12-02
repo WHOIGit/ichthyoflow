@@ -85,6 +85,16 @@ padded `avg10` crop.
 `canonical_publication` record naming the published ROI and mask state, the
 canonical crop and each file's SHA-256.
 
+## Maintenance flows (planned)
+
+These change identity or replace inputs, so each is its own explicit flow, never
+a side effect of ingestion.
+
+| Flow | Does |
+| --- | --- |
+| `replace_fullframe` | Replaces the image of an existing `ffid` (same-zoom re-image): writes the new fullframe, purges `roi_staging/*/{site}/{ffid}/` for every renderer version, and re-runs detection or object matching and downstream products. |
+| `apply_naming_rules` | Development only: when ID rules change (e.g. the `_fa{n}` position), computes old → new IDs, moves S3 keys, rewrites catalogue IDs, and purges affected staging. |
+
 ## Rules that apply to every flow
 
 - **Human states win.** The current ROI, mask, or morphotype state is the
