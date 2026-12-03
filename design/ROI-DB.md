@@ -11,9 +11,9 @@ storage keys are summarized in `design/S3-STRUCTURE.md`.
 
 | Store | Holds | Authority for |
 |---|---|---|
-| SQL in the `ichthyolith-improv` service (dev: SQLite; prod: Postgres), reached through `IchthyolithImprovClient` | sites, samples, slide sections, instruments, imaging configurations, datasets, **fullframe (`ffid`) registrations**, **`object_link`** exceptions | reference state; exceptional ROI-object links |
+| SQL in the `ichthyolith-db` service (dev: SQLite; prod: Postgres), reached through `IchthyolithImprovClient` | sites, samples, slide sections, instruments, imaging configurations, datasets, **fullframe (`ffid`) registrations**, **`object_link`** exceptions | reference state; exceptional ROI-object links |
 | ichthyoflow's own SQL | ingest and other operations, Label Studio dispatch/import ledger | operational state only |
-| Improv columnar store, behind the `ichthyolith-improv` service (dev: DuckDB + Parquet on the service's disk, not on S3; prod: VAST Tables) | image records (fullframes, ROIs as child images), the append-only **`provenance`** log (one `kind` per record type), one **index table per kind**, and the `mask_geometry` content table (written through its own route; each RLE stored once) | ROI, mask, feature, and morphotype history |
+| Improv columnar store, behind the `ichthyolith-db` service (dev: DuckDB + Parquet on the service's disk, not on S3; prod: VAST Tables) | image records (fullframes, ROIs as child images), the append-only **`provenance`** log (one `kind` per record type), one **index table per kind**, and the `mask_geometry` content table (written through its own route; each RLE stored once) | ROI, mask, feature, and morphotype history |
 | S3 | fullframes, canonical ROI products, and the `roi_staging/` cache | image data only (no catalogue tables), addressed by ids, `roi_coords`, and `mask_hash` |
 
 SQL never overwrites scientific state; the columnar store never becomes the
@@ -124,7 +124,7 @@ ROI `n` depicts `{ssid}__obj{n:05}`, and re-imaged ROIs adopt the matched
 object's number, so the usual one-to-one association needs no record. Split
 and merge lineage lives in `roi_state` (`action` `split`/`merged` with
 `parent_revision_id`). The rare exceptions are append-only rows in the
-**`object_link`** table, in the `ichthyolith-improv` service's SQL database:
+**`object_link`** table, in the `ichthyolith-db` service's SQL database:
 
 | Columns | Notes |
 |---|---|
@@ -221,7 +221,7 @@ Writer: the canonical publishing step (`publish_canonical`). Schema:
 ## Open items
 
 - `object_link` has no Pydantic/SQL model yet; it is implemented in
-  `ichthyolith-improv`, and ichthyoflow reads it through the client (task 1.4).
+  `ichthyolith-db`, and ichthyoflow reads it through the client (task 1.4).
 - `mask_features` columns stay inside the provenance payload until the
   feature vocabulary is settled.
 - Batched materialization (per `ffid`, and later over chunked

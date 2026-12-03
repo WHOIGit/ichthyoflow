@@ -46,7 +46,7 @@ re-imaged ROIs adopt the matched object's number. No record is written for
 it. The rare exceptions (an ROI holding inseparable objects, a published ROI
 later found to depict another object, a non-default canonical ROI) are
 append-only rows in an SQL `object_link` table, kept in the
-`ichthyolith-improv` service's database with the rest of the registry.
+`ichthyolith-db` service's database with the rest of the registry.
 
 A columnar `object_association` index with one row per ROI was rejected: it
 would double the rows per ROI to restate what the number already says. SQL
@@ -209,21 +209,21 @@ disjoint, so it would be mostly empty.
 
 `mask_geometry` is not a provenance kind. It is content, not an event, and
 carries no provenance (that lives on `mask_state`), so it stays a
-content-addressed table in the `ichthyolith-improv` service, written through
+content-addressed table in the `ichthyolith-db` service, written through
 its own geometry route and deduplicated on `mask_sha256` at read. Making it a
 provenance kind was rejected because every RLE would be stored twice. Prefect keeps its own execution logs,
 which payloads reference by run ID. Feature dictionaries remain in the
 payload until their vocabulary stabilizes. Table columns and writers are
 summarized in `design/ROI-DB.md`.
 
-### The catalogue is the `ichthyolith-improv` service
+### The catalogue is the `ichthyolith-db` service
 
 Improv was first planned as a library that flows open locally. Workers on
 other machines and downstream readers also need the catalogue, and
 amplify-db-utils' DuckDB/Parquet store is not safe for concurrent writers (its
 table registry is read-modified-written without locking). So the catalogue is
 an Improv service, packaged with the ichthyolith plugins and a client in the
-`ichthyolith-improv` repo, and it is the only writer of the columnar store.
+`ichthyolith-db` repo, and it is the only writer of the columnar store.
 Flows and workers write envelopes over HTTP through `IchthyolithImprovClient`,
 an `ImprovClient` subclass that adds the provenance, geometry, registry, and
 plugin-index routes the bundled client lacks. The client fixes each state's
@@ -231,13 +231,13 @@ plugin-index routes the bundled client lacks. The client fixes each state's
 a retry gets the same mark back and concurrent writers cannot collide. Development runs the service on SQLite and Parquet on
 the service's local disk, so the Parquet store still stays off S3; production
 uses VAST Tables and Postgres. Persisted-record schemas and the shared
-identifier and box types live in `ichthyolith-improv`, so the service never
+identifier and box types live in `ichthyolith-db`, so the service never
 depends on ichthyoflow; ichthyoflow imports them and keeps the flow and task
 contracts and the pure core.
 
 ### SQL owns reference and operational state, in two places
 
-The `ichthyolith-improv` service's own SQL database is authoritative for the
+The `ichthyolith-db` service's own SQL database is authoritative for the
 small, relational hierarchy `site → sample → ssid → fullframe (ffid)`, as
 well as instruments, imaging configurations, datasets, and the exceptional
 object links, so workers reach it through `IchthyolithImprovClient`.
@@ -352,7 +352,7 @@ from inference.
   deduplicate, so a service outage delays work but cannot duplicate or lose
   history.
 - [The improv client and service drift apart] → ichthyoflow and the service
-  image build from the same `ichthyolith-improv` submodule commit in
+  image build from the same `ichthyolith-db` submodule commit in
   `ichthyoflow-deploy`.
 - [A fractional margin rounds differently in two implementations] → Store the
   resolved pixels and boxes, and have readers use them.

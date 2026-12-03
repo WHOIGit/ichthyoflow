@@ -185,9 +185,9 @@ sam2plus version, SAM2 commit, or sati version).
 ### Requirement: Catalogue writes go through the catalogue service
 Flows and workers SHALL read and write catalogue records, `mask_geometry`,
 and the registry (sites, samples, slide sections, fullframes, `object_link`)
-through the `ichthyolith-improv` service with `IchthyolithImprovClient`, never
+through the `ichthyolith-db` service with `IchthyolithImprovClient`, never
 by opening its stores directly. Persisted-record schemas and shared identifier
-and box types SHALL come from `ichthyolith-improv`; ichthyoflow SHALL own flow
+and box types SHALL come from `ichthyolith-db`; ichthyoflow SHALL own flow
 and task contracts and its operational ledgers.
 
 #### Scenario: Two workers commit at the same time

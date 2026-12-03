@@ -27,7 +27,7 @@ fetched from S3 once per machine, from one repo.
   writes atomically, verifies SHA-256, and returns file paths.
 - One Dockerfile with an `EXTRAS` build argument builds all worker images; the
   dev shell runs `uv sync --all-extras`.
-- Workers read S3 and use the catalogue through the `ichthyolith-improv`
+- Workers read S3 and use the catalogue through the `ichthyolith-db`
   service; S3 write rules are unchanged.
 - The separate worker repos (`ichthyoflow-sati-inference`,
   `ichthyoflow-roiseg-sam2plus`) are dropped; their GPU setup lives in the
@@ -58,4 +58,4 @@ the unarchived `define-pipeline-data-contracts` change.
   Dockerfile.
 - `stores/s3.py` gains amplify `ObjectStore` conformance; a new local cache
   store.
-- Depends on `ichthyolith-improv` (`IchthyolithImprovClient`) and, optionally, sati and sam2plus.
+- Depends on `ichthyolith-db` (`IchthyolithImprovClient`) and, optionally, sati and sam2plus.

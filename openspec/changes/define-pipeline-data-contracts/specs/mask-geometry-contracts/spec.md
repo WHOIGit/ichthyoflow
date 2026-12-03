@@ -82,7 +82,7 @@ hexadecimal characters of `mask_sha256`.
 
 ### Requirement: Mask geometry is a content-addressed columnar table
 Mask geometry SHALL live in an append-only `mask_geometry` content table in
-the `ichthyolith-improv` service, written only through its dedicated geometry
+the `ichthyolith-db` service, written only through its dedicated geometry
 route, one row per `mask_sha256`: `mask_hash`, `site`, `ssid`, `ffid`, `mbox`,
 `area_px`, `encoding`, and `rle` (zstd-compressed COCO RLE `counts` string).
 Absent keys only are appended; readers collapse duplicate `mask_sha256` rows.

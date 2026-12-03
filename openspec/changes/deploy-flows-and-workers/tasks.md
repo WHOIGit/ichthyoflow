@@ -14,7 +14,7 @@
 
 ## 3. Catalogue access
 
-- [ ] 3.1 Replace Improv-as-library catalogue code in flows and stores with `IchthyolithImprovClient` calls (with `define-pipeline-data-contracts` task 4.4); verify flows run against a local `ichthyolith-improv` service.
+- [ ] 3.1 Replace Improv-as-library catalogue code in flows and stores with `IchthyolithImprovClient` calls (with `define-pipeline-data-contracts` task 4.4); verify flows run against a local `ichthyolith-db` service.
 
 ## 4. Flow registry and serving
 

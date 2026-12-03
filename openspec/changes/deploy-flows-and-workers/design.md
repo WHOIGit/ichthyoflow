@@ -6,11 +6,11 @@
 defines how they run. Decisions taken 2026-12-02/03 with the user: Prefect
 deployments for all flows; GPU flows as optional extras of the one repo (the
 two separate worker repos were scaffolded and dropped); the catalogue as the
-`ichthyolith-improv` service; models under
+`ichthyolith-db` service; models under
 `s3://paleofishes/ichthyolith_models/` cached locally with
 amplify-storage-utils; containers in production (Docker, possibly no Nix) and
 podman compose locally; `ichthyoflow-deploy` holds the four repos
-(ichthyoflow, ichthyolith-improv, sati, sam2plus) as submodules in the
+(ichthyoflow, ichthyolith-db, sati, sam2plus) as submodules in the
 `SIBERT/` layout plus compose files and build scripts.
 
 ## Goals / Non-Goals
@@ -24,7 +24,7 @@ podman compose locally; `ichthyoflow-deploy` holds the four repos
 **Non-Goals:**
 
 - The compose files and build scripts themselves (`ichthyoflow-deploy`).
-- The catalogue service and its client (`ichthyolith-improv`).
+- The catalogue service and its client (`ichthyolith-db`).
 - Keeping models loaded across flow runs.
 
 ## Decisions

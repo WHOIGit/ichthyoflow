@@ -38,7 +38,7 @@ columnar table. The purple `provenance` table is the authoritative log; each
 record-type block is that kind's index table and also carries the green
 common columns.
 
-- **SQL** is split. The `ichthyolith-improv` service's database holds
+- **SQL** is split. The `ichthyolith-db` service's database holds
   reference state: sites, samples, slide sections, fullframe registrations,
   and the rare `object_link` exceptions (ROI `n` otherwise depicts `obj{n}`,
   with no record). ichthyoflow's own database keeps only operational ledgers
@@ -48,7 +48,7 @@ common columns.
   type, plus one queryable index table per kind (`roi_state`, `mask_state`,
   `mask_features`, `morphotype_tooth`, `morphotype_denticle`,
   `canonical_publication`) and the content-addressed `mask_geometry` table
-  (each RLE stored once). All of it sits behind the `ichthyolith-improv`
+  (each RLE stored once). All of it sits behind the `ichthyolith-db`
   service.
   Fullframes and ROIs are Improv image records.
 - **S3** holds binary assets only: fullframe products, canonical ROI products

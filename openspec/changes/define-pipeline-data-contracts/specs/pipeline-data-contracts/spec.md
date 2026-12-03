@@ -375,7 +375,7 @@ Other legacy filename tokens SHALL be retained only in `ff_original_file`.
 - **AND** the TN449 `core_topbottom_depth` SHALL be `4-6cm`
 
 ### Requirement: SQL registers reference and acquisition metadata
-The `ichthyolith-improv` service's own SQL database SHALL be the authority
+The `ichthyolith-db` service's own SQL database SHALL be the authority
 for sites, samples, slide sections, instruments, imaging configurations,
 fullframe registrations, and `object_link`; ichthyoflow SHALL reach it through
 `IchthyolithImprovClient`. A fullframe registration SHALL bind one `ffid` to
