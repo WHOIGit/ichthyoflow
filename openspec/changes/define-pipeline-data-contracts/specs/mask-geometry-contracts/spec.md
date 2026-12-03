@@ -81,12 +81,17 @@ hexadecimal characters of `mask_sha256`.
 - **THEN** their masks SHALL have the same `mask_sha256`
 
 ### Requirement: Mask geometry is a content-addressed columnar table
-The system SHALL store mask geometry in an append-only `mask_geometry` table
-with one row per `mask_sha256`, holding `mask_hash`, `site`, `ssid`, `ffid`,
-the `mbox` (`x1`, `y1`, `x2`, `y2`), `area_px`, `encoding`, and `rle`, a
-zstd-compressed string column of the compressed COCO RLE `counts` string. Writes
-SHALL append only absent keys, and readers SHALL collapse rows sharing a
-`mask_sha256`. The table is not a provenance kind.
+Mask geometry SHALL live in an append-only `mask_geometry` content table in
+the `ichthyolith-improv` service, written only through its dedicated geometry
+route, one row per `mask_sha256`: `mask_hash`, `site`, `ssid`, `ffid`, `mbox`,
+`area_px`, `encoding`, and `rle` (zstd-compressed COCO RLE `counts` string).
+Absent keys only are appended; readers collapse duplicate `mask_sha256` rows.
+It is not a provenance kind: each RLE is stored once.
+
+#### Scenario: The RLE is stored exactly once
+- **WHEN** a mask is recorded with its state
+- **THEN** its RLE SHALL be written only to `mask_geometry`, and the mask state
+  envelope SHALL carry only the `mask_sha256`
 
 #### Scenario: Integer-list RLE is refused by the table
 - **WHEN** a writer submits `rle` as an integer list or binary blob
@@ -122,6 +127,20 @@ state when one exists.
 - **WHEN** a reviewer changes mask pixels
 - **THEN** the system SHALL append the new geometry and a mask state whose
   parent is the reviewed state
+
+### Requirement: Inferred masks are postprocessed before they become geometry
+An inferred mask SHALL be postprocessed in this order before it is encoded:
+keep connected components of at least `mask_size_threshold` times the largest
+component's area, optionally fill holes, then apply its margin. The resolved
+postprocessing options SHALL be part of the inference configuration.
+
+#### Scenario: Threshold 1 keeps only the largest component
+- **WHEN** a mask has components of 900 and 40 px and `mask_size_threshold` is 1
+- **THEN** only the 900 px component SHALL remain
+
+#### Scenario: Margin 0 leaves the mask unchanged
+- **WHEN** the margin is 0 in any mode
+- **THEN** the postprocessed mask SHALL equal the component-filtered mask
 
 ### Requirement: Mask products derive from mask geometry
 Mask geometry SHALL be the authority for mask-derived products (`mask.png`,

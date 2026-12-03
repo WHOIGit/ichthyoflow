@@ -1,0 +1,117 @@
+# Spec Delta
+
+## Purpose
+
+Defines how ichthyoflow's flows are packaged, registered, and served as
+Prefect deployments from one repo, in worker images that carry only the
+dependencies their flows need.
+
+## ADDED Requirements
+
+### Requirement: Every flow is a Prefect deployment
+Every ichthyoflow flow, including maintenance flows such as
+`replace_fullframe`, SHALL be registered as a Prefect deployment that can be
+started from the Prefect UI with validated parameters.
+
+#### Scenario: A maintenance flow is started from the UI
+- **WHEN** an operator starts `replace_fullframe` from the Prefect UI with an
+  `ffid` and a new image reference
+- **THEN** a worker of its work pool SHALL run it, and the run SHALL appear in
+  the UI with its parameters
+
+#### Scenario: Invalid parameters are rejected before running
+- **WHEN** a deployment is started with a malformed `ffid`
+- **THEN** the run SHALL fail validation before any S3 or catalogue write
+
+### Requirement: The repo deploys as a registration job or as workers
+The ichthyoflow repo SHALL be deployable in two roles: a one-shot job that
+registers work pools and deployments with a Prefect server, and a worker that
+serves deployments. The Prefect server and UI SHALL be the official Prefect
+image, not an ichthyoflow image.
+
+#### Scenario: Registration is repeatable
+- **WHEN** the registration job runs twice against the same server
+- **THEN** the second run SHALL leave the same work pools and deployments
+
+### Requirement: GPU flows are optional extras
+GPU flows SHALL depend on extras: `[sati]` for detection and `[sam2plus]` for
+segmentation. Flow modules SHALL import an extra's packages only inside the
+flow or its tasks, so the package imports without them.
+
+#### Scenario: A CPU image imports every flow module
+- **WHEN** the CPU image, built without extras, imports the flow registry
+- **THEN** the import SHALL succeed even though sati and sam2plus are absent
+
+### Requirement: A worker serves only the flows it is configured for
+A worker SHALL serve the flows named in `ICHTHYOFLOW_FLOWS`. At start-up it
+SHALL fail, naming the flow and its extra, if a selected flow needs an extra
+that is not installed.
+
+#### Scenario: A sati worker serves detection only
+- **WHEN** a worker starts with `ICHTHYOFLOW_FLOWS=detect_rois`
+- **THEN** it SHALL serve `detect_rois` and no other deployment
+
+#### Scenario: A missing extra stops the worker at start-up
+- **WHEN** a CPU image starts with `ICHTHYOFLOW_FLOWS=segment_rois`
+- **THEN** the worker SHALL exit before polling, reporting that
+  `segment_rois` needs the `sam2plus` extra
+
+### Requirement: Each image has its own work pool
+Each worker image (CPU, sati, sam2plus) SHALL poll its own work pool
+(`cpu`, `gpu-sati`, `gpu-sam2plus`), and each pool SHALL have a concurrency
+limit, so GPU models do not compete for one GPU by default. All non-GPU
+flows, maintenance flows included, SHALL share the `cpu` pool, whose limit is
+a setting.
+
+#### Scenario: A maintenance flow runs on the CPU pool
+- **WHEN** `replace_fullframe` is started from the UI
+- **THEN** it SHALL run on a worker polling the `cpu` pool
+
+#### Scenario: Two segmentation runs are queued
+- **WHEN** the sam2plus pool's concurrency limit is 1 and two segmentation runs
+  are submitted
+- **THEN** the second SHALL wait until the first finishes
+
+### Requirement: GPU flow runs take a batch
+A GPU flow run SHALL process one fullframe: its ROIs for segmentation, or the
+fullframe itself for detection. It SHALL load its model once per run, because
+Prefect runs each flow run in a fresh process.
+
+#### Scenario: The model loads once per run
+- **WHEN** a segmentation run receives forty ROI states of one fullframe
+- **THEN** it SHALL load the SAM2 model once for all forty
+
+#### Scenario: Detection takes one fullframe per run
+- **WHEN** detection is requested for three fullframes
+- **THEN** three detection runs SHALL be created, one per fullframe
+
+### Requirement: Workers use the catalogue service and S3 directly
+Workers SHALL read and write catalogue records, mask geometry, and the
+registry through `IchthyolithImprovClient` and read and write images in S3
+directly, using
+the existing write rules: immutable keys are checked by HEAD and
+`x-amz-meta-sha256`, never by `If-None-Match`.
+
+#### Scenario: A worker on another machine commits a mask
+- **WHEN** a sam2plus worker on a GPU host finishes a batch
+- **THEN** it SHALL write mask products to S3 and commit mask states through
+  the catalogue service, without access to the service's local store
+
+### Requirement: Worker images are built from one Dockerfile
+All worker images SHALL be built from one Dockerfile with an `EXTRAS` build
+argument and `uv sync --frozen`, without Nix. GPU images SHALL run on hosts
+with the NVIDIA container toolkit.
+
+#### Scenario: Building the sati image
+- **WHEN** the Dockerfile is built with `EXTRAS=sati`
+- **THEN** the image SHALL contain sati and CUDA torch and SHALL NOT contain
+  SAM2
+
+### Requirement: The development shell carries every extra
+The Nix development shell SHALL run `uv sync --all-extras`, so local runs can
+serve any flow.
+
+#### Scenario: Serving GPU flows locally
+- **WHEN** a developer enters the dev shell on a GPU machine
+- **THEN** a local worker SHALL be able to serve both `detect_rois` and
+  `segment_rois`

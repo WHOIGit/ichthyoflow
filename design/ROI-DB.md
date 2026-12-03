@@ -11,8 +11,9 @@ storage keys are summarized in `design/S3-STRUCTURE.md`.
 
 | Store | Holds | Authority for |
 |---|---|---|
-| SQL/OLTP (Improv-supported backend) | sites, samples, slide sections, instruments, imaging configurations, datasets, **fullframe (`ffid`) registrations**, ingest tasks, Label Studio dispatch/import ledger, **`object_link`** exceptions | reference and operational state; exceptional ROI-object links |
-| Improv columnar store (local DuckDB + Parquet, not on S3) | image records (fullframes, ROIs as child images), the append-only **`provenance`** log (one `kind` per record type), one **index table per kind**, and `mask_geometry` | ROI, mask, feature, and morphotype history |
+| SQL in the `ichthyolith-improv` service (dev: SQLite; prod: Postgres), reached through `IchthyolithImprovClient` | sites, samples, slide sections, instruments, imaging configurations, datasets, **fullframe (`ffid`) registrations**, **`object_link`** exceptions | reference state; exceptional ROI-object links |
+| ichthyoflow's own SQL | ingest and other operations, Label Studio dispatch/import ledger | operational state only |
+| Improv columnar store, behind the `ichthyolith-improv` service (dev: DuckDB + Parquet on the service's disk, not on S3; prod: VAST Tables) | image records (fullframes, ROIs as child images), the append-only **`provenance`** log (one `kind` per record type), one **index table per kind**, and the `mask_geometry` content table (written through its own route; each RLE stored once) | ROI, mask, feature, and morphotype history |
 | S3 | fullframes, canonical ROI products, and the `roi_staging/` cache | image data only (no catalogue tables), addressed by ids, `roi_coords`, and `mask_hash` |
 
 SQL never overwrites scientific state; the columnar store never becomes the
@@ -52,7 +53,9 @@ in place. Readers deduplicate envelopes on (`image_id`, `kind`, `source`,
 `data_hash`) and index rows on their full tuple, so a retry that resends
 byte-identical data collapses to one record. That is why `revision_id`,
 `recorded_at`, and every other payload field are fixed before a write is
-first attempted. Prefect keeps its own execution logs; payloads link to them
+first attempted. Marks are allocated by the service, keyed by the client's
+`revision_id`, so a retry gets back the mark of its first attempt and
+concurrent writers never share one. Prefect keeps its own execution logs; payloads link to them
 by `prefect_flow_run_id` / `prefect_task_run_id`.
 Current state is read from the index tables: the row with the highest
 applicable mark (`roi_mark`, `roi_mask_mark`), taken among human rows when
@@ -112,7 +115,7 @@ interim catalogues `ffids.csv` / `ffids-keila.csv` play this role:
 |---|---|
 | Identity | `site`, `ssid`, `ffid`, `roiid`, `objid` (as applicable) |
 | Revision | `revision_id`, `parent_revision_id`, `action` (`inferred`, `accepted`, `corrected`, `created`, `deleted`, `split`, `merged`) |
-| Provenance | `producer_kind` (`inference`, `human`, `system`), `producer_id`, `recorded_at`, `model_id`, `inference_parameter_hash`, `prefect_flow_run_id`, `prefect_task_run_id` |
+| Provenance | `producer_kind` (`inference`, `human`, `system`), `producer_id`, `recorded_at`, `model_ref` (file name + SHA-256), `inference_parameter_hash` (RFC 8785 canonical JSON), `prefect_flow_run_id`, `prefect_task_run_id` |
 | Envelope link | `data_hash` of the provenance envelope; the full payload and `config` (json + checksums) live in its `data` |
 
 ## ROI ↔ object: implied by the number, exceptions in SQL
@@ -120,8 +123,8 @@ interim catalogues `ffids.csv` / `ffids-keila.csv` play this role:
 ROI `n` depicts `{ssid}__obj{n:05}`, and re-imaged ROIs adopt the matched
 object's number, so the usual one-to-one association needs no record. Split
 and merge lineage lives in `roi_state` (`action` `split`/`merged` with
-`parent_revision_id`). The rare exceptions are append-only rows in the SQL
-**`object_link`** table:
+`parent_revision_id`). The rare exceptions are append-only rows in the
+**`object_link`** table, in the `ichthyolith-improv` service's SQL database:
 
 | Columns | Notes |
 |---|---|
@@ -150,8 +153,9 @@ Schema: `RoiRevisionInput` → `RoiCatalogueRecord`.
 | `confidence` | detection confidence when included; null for human states |
 
 ### `mask_geometry`
-Writer: **Process B1** (inference and mask review import), append-if-absent,
-deduplicated on `mask_sha256` at read. Not a provenance kind and not an index
+Writer: **Process B1** (inference and mask review import), through the
+service's geometry route, append-if-absent, deduplicated on `mask_sha256` at
+read. Not a provenance kind (each RLE is stored once) and not an index
 table: content-addressed, one row per distinct mask, no provenance (that
 lives on `mask_state`). See `mask-geometry-contracts`.
 
@@ -216,7 +220,8 @@ Writer: the canonical publishing step (`publish_canonical`). Schema:
 
 ## Open items
 
-- `object_link` has no Pydantic/SQL model yet (task 1.4).
+- `object_link` has no Pydantic/SQL model yet; it is implemented in
+  `ichthyolith-improv`, and ichthyoflow reads it through the client (task 1.4).
 - `mask_features` columns stay inside the provenance payload until the
   feature vocabulary is settled.
 - Batched materialization (per `ffid`, and later over chunked

@@ -17,45 +17,41 @@
           packages = [
             python
             pkgs.git
+            pkgs.uv
             # local S3-compatible server for dev runs (tests use moto instead)
             pkgs.rustfs
             pkgs.stdenv.cc.cc.lib
             pkgs.zlib
+            # opencv wheels (sati[ultralytics]) link against libGL, glib and X client libs
+            pkgs.libGL
+            pkgs.glib
+            pkgs.libxcb
+            pkgs.libx11
+            pkgs.libxext
           ];
 
-          # compiled wheels (duckdb, pyarrow, ...) need libstdc++ and zlib on NixOS
-          LD_LIBRARY_PATH = pkgs.lib.makeLibraryPath [
+          # compiled wheels (duckdb, pyarrow, opencv, ...) need these on NixOS; the
+          # trailing /run/opengl-driver/lib exposes the NVIDIA driver's libcuda.so so
+          # the CUDA torch wheel (extras sati, sam2plus) finds the GPU.
+          LD_LIBRARY_PATH = "${pkgs.lib.makeLibraryPath [
             pkgs.stdenv.cc.cc.lib
             pkgs.zlib
-          ];
+            pkgs.libGL
+            pkgs.glib
+            pkgs.libxcb
+            pkgs.libx11
+            pkgs.libxext
+          ]}:/run/opengl-driver/lib";
 
-          # The venv is derived state: nix develop (re)creates it to match flake.nix
-          # and pyproject.toml. Don't pip-install by hand; edit pyproject.toml and
-          # re-enter the shell. To start clean: rm -rf .venv && nix develop
+          # The venv is derived state: `uv sync` (re)creates it to match pyproject.toml
+          # and uv.lock on every entry, and is a no-op when nothing changed.
+          # Use uv, not pip, in this venv. To start clean: rm -rf .venv && nix develop
           shellHook = ''
-            # Recreate the venv if it was built from a different Python than this flake's.
-            if [ -d .venv ] && ! grep -q "^home = ${python}/bin$" .venv/pyvenv.cfg 2>/dev/null; then
-              echo "Python changed; recreating .venv..."
-              rm -rf .venv
-            fi
-            if [ ! -d .venv ]; then
-              echo "Creating virtual environment..."
-              ${python}/bin/python -m venv .venv
-            fi
+            export UV_PYTHON=${python}/bin/python
+            export UV_PYTHON_DOWNLOADS=never  # uv-downloaded interpreters break on NixOS
+            # all extras: the dev venv carries the GPU flows too (CUDA torch, several GB)
+            uv sync --all-extras
             source .venv/bin/activate
-
-            # Reinstall whenever pyproject.toml changes. The stamp is written only after
-            # a successful install, so an interrupted install is retried on next entry.
-            stamp=.venv/.pyproject.sha256
-            want=$(sha256sum pyproject.toml | cut -d' ' -f1)
-            if [ "$(cat "$stamp" 2>/dev/null)" != "$want" ]; then
-              echo "pyproject.toml changed; installing ichthyoflow[dev]..."
-              if pip install -e '.[dev]' --quiet; then
-                echo "$want" > "$stamp"
-              else
-                echo "pip install failed; fix pyproject.toml and re-enter the shell" >&2
-              fi
-            fi
             echo "ichthyoflow dev shell (Python $(python --version 2>&1 | cut -d' ' -f2))"
           '';
         };

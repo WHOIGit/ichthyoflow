@@ -43,7 +43,7 @@ Source: [`diagrams/flows_masks-and-features.mmd`](diagrams/flows_masks-and-featu
 
 | Task / function | Input schema | Output schema |
 | --- | --- | --- |
-| `segment_roi` | `MaskSegmentationRequest` | `MaskInferenceResult` |
+| `segment_rois` | `MaskSegmentationRequest` (one fullframe, its ROI states) | `list[MaskInferenceResult]` |
 | `commit_mask_revision` | `MaskInferenceResult` | `MaskRevisionInput` |
 | `extract_mask_features` | `FeatureExtractionRequest` | `FeatureExtractionResult` |
 | `create_mask_review_task` | selected `MaskInferenceResult` | `LabelStudioTaskRef` |
@@ -74,12 +74,18 @@ Source: [`diagrams/flows_morphotype-classification.mmd`](diagrams/flows_morphoty
 
 Targets (`MaskTarget`, `MorphotypeTarget`) name their inputs by catalogue
 recipe: an ROI state (`RoiStateRef`) and, where used, `mask_sha256`. Before any
-task that reads pixels (`segment_roi`, `extract_mask_features`,
+task that reads staged pixels (`extract_mask_features`,
 `classify_morphotype`), `materialize_staging` checks
 `roi_staging/v{renderer_version}/`, renders missing products in per-`ffid`
 batches, and supplies the `S3ObjectRef`s that the task request carries.
-Pixel-reading tasks read the tight ROI box; only canonical products use the
-padded `avg10` crop.
+These tasks read the tight ROI box; only canonical products use the padded
+`avg10` crop (box margin 0.21).
+
+`segment_rois` is the exception: it reads the canonical fullframe and lets
+sam2plus cut a window (default 1024 px) around each ROI box, so SAM sees
+context around the object. One run segments one fullframe's ROI states and
+loads the model once; the window options are part of the inference parameter
+hash.
 
 `publish_canonical` writes the canonical ROI products and appends a
 `canonical_publication` record naming the published ROI and mask state, the

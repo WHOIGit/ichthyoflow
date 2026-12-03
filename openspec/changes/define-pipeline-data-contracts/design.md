@@ -45,7 +45,8 @@ object, and it is implied by the number: ROI `n` depicts `obj{n}`, and
 re-imaged ROIs adopt the matched object's number. No record is written for
 it. The rare exceptions (an ROI holding inseparable objects, a published ROI
 later found to depict another object, a non-default canonical ROI) are
-append-only rows in an SQL `object_link` table.
+append-only rows in an SQL `object_link` table, kept in the
+`ichthyolith-improv` service's database with the rest of the registry.
 
 A columnar `object_association` index with one row per ROI was rejected: it
 would double the rows per ROI to restate what the number already says. SQL
@@ -153,7 +154,8 @@ its workflows finish, and it is deleted later as one prefix. The cost is a
 full re-render on each bump, as wiping already required.
 
 Targets for segmentation, features, and morphotype carry recipe references.
-A materialization step in front of each pixel-reading task checks staging,
+A materialization step in front of each pixel-reading task except
+segmentation (see below) checks staging,
 renders what is missing, and passes S3 references to the task, so task
 inputs stay simple `S3ObjectRef`s while results record durable recipe
 inputs. A union of S3 and database references on targets was rejected because
@@ -167,7 +169,10 @@ Canonical products under `roi_chips/` and the other `roi_*` prefixes are
 durable published copies, not a cache. Each publication is recorded as a
 `canonical_publication` catalogue record naming the published `roi_mark` and
 mask. Because marks are retained, any earlier publication can be re-rendered
-into staging, which### Improv's provenance log is authoritative; index tables serve queries
+into staging, which keeps canonical copies reproducible without keeping them
+as inputs.
+
+### Improv's provenance log is authoritative; index tables serve queries
 
 Scientific records follow Improv's batch-producer model
 (https://github.com/WHOIGit/improv). Each record is an append-only
@@ -204,32 +209,52 @@ disjoint, so it would be mostly empty.
 
 `mask_geometry` is not a provenance kind. It is content, not an event, and
 carries no provenance (that lives on `mask_state`), so it stays a
-content-addressed table registered alongside the Improv tables and
-deduplicated on `mask_sha256` at read. Prefect keeps its own execution logs,
+content-addressed table in the `ichthyolith-improv` service, written through
+its own geometry route and deduplicated on `mask_sha256` at read. Making it a
+provenance kind was rejected because every RLE would be stored twice. Prefect keeps its own execution logs,
 which payloads reference by run ID. Feature dictionaries remain in the
 payload until their vocabulary stabilizes. Table columns and writers are
 summarized in `design/ROI-DB.md`.
 
-d in `design/ROI-DB.md`.
+### The catalogue is the `ichthyolith-improv` service
 
-### SQL/OLTP owns reference and operational state
+Improv was first planned as a library that flows open locally. Workers on
+other machines and downstream readers also need the catalogue, and
+amplify-db-utils' DuckDB/Parquet store is not safe for concurrent writers (its
+table registry is read-modified-written without locking). So the catalogue is
+an Improv service, packaged with the ichthyolith plugins and a client in the
+`ichthyolith-improv` repo, and it is the only writer of the columnar store.
+Flows and workers write envelopes over HTTP through `IchthyolithImprovClient`,
+an `ImprovClient` subclass that adds the provenance, geometry, registry, and
+plugin-index routes the bundled client lacks. The client fixes each state's
+`revision_id` before writing; the service allocates the mark keyed by it, so
+a retry gets the same mark back and concurrent writers cannot collide. Development runs the service on SQLite and Parquet on
+the service's local disk, so the Parquet store still stays off S3; production
+uses VAST Tables and Postgres. Persisted-record schemas and the shared
+identifier and box types live in `ichthyolith-improv`, so the service never
+depends on ichthyoflow; ichthyoflow imports them and keeps the flow and task
+contracts and the pure core.
 
-The SQL/OLTP store is authoritative for the small, relational hierarchy
-`site → sample → ssid → fullframe (ffid)`, as well as instruments, imaging
-configurations, datasets, ingest tasks, users, review dispatch/import
-records, and the exceptional object links. A fullframe registration uniquely binds an `ffid` to its `ssid` and
+### SQL owns reference and operational state, in two places
+
+The `ichthyolith-improv` service's own SQL database is authoritative for the
+small, relational hierarchy `site → sample → ssid → fullframe (ffid)`, as
+well as instruments, imaging configurations, datasets, and the exceptional
+object links, so workers reach it through `IchthyolithImprovClient`.
+ichthyoflow keeps only its operational ledgers: ingest and other operations,
+and Label Studio review dispatch/import records. A fullframe registration uniquely binds an `ffid` to its `ssid` and
 acquisition context before scientific products are written.
 
 Columnar image and record-type rows repeat query-critical identifiers such
 as `site`, `ssid`, and `ffid`; this denormalization avoids SQL joins in
 scientific queries. SQL does not own or overwrite ROI, mask, or morphotype
 scientific state; object links are its only scientific records, and they are
-append-only. The deployment may use an Improv-supported SQL
-backend appropriate to its operating environment.
+append-only. The service uses SQLite in development and Postgres in
+production.
 
 ### Label Studio integration uses a bounded operational ledger
 
-SQL records each review dispatch and each imported Label Studio export, with
+ichthyoflow's SQL ledger records each review dispatch and each imported Label Studio export, with
 the target revision, external project/task IDs, import checksum, and resulting
 provenance event. It does not mirror Label Studio's arbitrary internal task
 state. The imported annotation itself is a new columnar scientific revision,
@@ -253,6 +278,45 @@ and persist revisions before releasing downstream work.
 Human review is asynchronous: an automated flow creates a Label Studio task
 and ends; a later import flow parses an export, appends a human revision, and
 creates products only when needed.
+
+### Segmentation reads a fullframe window, not a staged chip
+
+sam2plus cuts a window (default 1024 px) of the canonical fullframe around
+each box prompt, so SAM sees context and the box is not squeezed against an
+image edge. A tight staged chip would lose both, and a padded staging product
+would add a second crop rule. Segmentation therefore reads the canonical
+fullframe directly, batched by fullframe (one read and one model load per
+run), and the window options join the inference configuration. Other
+pixel-reading tasks keep reading staged chips of the tight box. SAM2 runs with
+`multimask_output=False`; comparing its three candidate masks to flag reviews
+may come later.
+
+### Models and inference parameters are content-identified
+
+Model files live under `s3://paleofishes/ichthyolith_models/` with no naming
+convention yet, so a model is identified by file name plus content hash
+(SHA-256 of a file, or sati's `model_hash` v2 tree hash for directory
+exports). `inference_parameter_hash` hashes the RFC 8785 canonical JSON of the
+fully resolved configuration: defaults filled in so omitted and explicit
+defaults agree, sorted keys so order cannot matter, and a hash-format
+version. Tool versions, models, and input images are excluded: tool versions
+go in provenance, and a recipe identity hashes model references, parameter
+hash, and tool versions together where one identity is needed. So "did the
+settings change?" is answerable on its own. Masks are reproducible only on
+the same device type, since GPU kernels are not always bit-identical. RFC 8785 writes `5.0` as `5`, so no option may
+take its meaning from a number's type; options state their mode explicitly.
+
+### Margins share one meaning across masks and boxes
+
+`margin` with `margin_mode` replaces sam2plus's `dilate`, whose float meant a
+radius fraction and whose integer meant pixels. In both fraction modes the
+margin is the fractional growth in area, on every side: masks grow by
+`sqrt(A / pi) * (sqrt(1 + f) - 1)`, boxes by `((w + h) / 2) * (sqrt(1 + f) - 1) / 2`
+per side. The two agree exactly on a disc, so one value means roughly the same
+in either mode, and box mode needs no mask. The canonical `avg10` padding is
+margin 0.21 in box mode, the same pixels as before. Resolved pixels and boxes
+are stored because float rounding at a half could differ between
+implementations.
 
 ### Morphotype contracts are taxonomy-specific and versioned
 
@@ -283,6 +347,17 @@ from inference.
   string, so golden-value tests pin the encoder's output. The format is small
   (column-major runs, deltas, 6-bit ASCII chunks) and can be ported if needed;
   any port must pass the same golden tests.
+- [The catalogue service is a single point of failure for every writer] →
+  Writers fix their payloads before the first attempt and retry; envelopes
+  deduplicate, so a service outage delays work but cannot duplicate or lose
+  history.
+- [The improv client and service drift apart] → ichthyoflow and the service
+  image build from the same `ichthyolith-improv` submodule commit in
+  `ichthyoflow-deploy`.
+- [A fractional margin rounds differently in two implementations] → Store the
+  resolved pixels and boxes, and have readers use them.
+- [RFC 8785 makes `5` and `5.0` identical] → Give every numeric option an
+  explicit mode or unit; never infer meaning from the number's type.
 - [Mask products drift from catalogue geometry] → Treat geometry as the
   authority and regenerate products from it rather than hashing PNG bytes.
 - [Coordinate rounding produces inconsistent chip keys] → Validate one

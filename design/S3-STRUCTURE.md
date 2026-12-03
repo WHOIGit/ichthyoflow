@@ -81,7 +81,7 @@ canonical ROI products cover the padded canonical crop, rule `avg10`: the tight 
 |---|---|---|
 | audience | people, external consumers, dataset exports | pipeline processes |
 | addressed by | `roiid` (stable, human-findable) | recipe: renderer version + ffid + roi number + `roi_coords` [+ `mask_hash`] |
-| crop | padded `avg10` | any; inference reads the tight box |
+| crop | padded `avg10` (box margin 0.21) | any; inference reads the tight box (segmentation reads the fullframe) |
 | content at a key | replaced on republish (`canonical_publication` record + SHA-256 tracks it) | never changes; wiped and rebuilt identically |
 | catalogue | `canonical_publication` lists keys + checksums | no keys stored, recipes only |
 

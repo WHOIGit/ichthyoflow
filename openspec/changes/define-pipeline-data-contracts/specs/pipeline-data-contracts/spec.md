@@ -375,12 +375,18 @@ Other legacy filename tokens SHALL be retained only in `ff_original_file`.
 - **AND** the TN449 `core_topbottom_depth` SHALL be `4-6cm`
 
 ### Requirement: SQL registers reference and acquisition metadata
-The system SHALL use SQL/OLTP records as the authority for sites, samples,
-slide sections, instruments, imaging configurations, and fullframe
-registrations. A fullframe registration SHALL
-bind one `ffid` to one `ssid` and its acquisition context, including `zoom`.
-Columnar records SHALL retain their registered identifiers for query
-filtering.
+The `ichthyolith-improv` service's own SQL database SHALL be the authority
+for sites, samples, slide sections, instruments, imaging configurations,
+fullframe registrations, and `object_link`; ichthyoflow SHALL reach it through
+`IchthyolithImprovClient`. A fullframe registration SHALL bind one `ffid` to
+one `ssid` and its acquisition context, including `zoom`. Columnar records
+SHALL retain their registered identifiers for query filtering.
+
+#### Scenario: ichthyoflow keeps only its operational ledgers
+- **WHEN** ichthyoflow records a running operation or a Label Studio dispatch
+  or import
+- **THEN** it SHALL write its own ledger, while registrations and object links
+  SHALL be written to the service
 
 #### Scenario: Fullframe registration establishes lineage
 - **WHEN** a fullframe is accepted for ingestion
@@ -668,12 +674,16 @@ segments.
 - **AND** its `objid` SHALL be resolved from the catalogue
 
 ### Requirement: Canonical ROI products use a padded crop
-Canonical ROI products SHALL cover the ROI's canonical crop: its box of
-width `w` and height `h` grown by `q = (0.1 * w + 0.1 * h) / 4` pixels on
-every side, rounded to the nearest pixel with halves rounded up, then clipped
-to the fullframe. The catalogue SHALL keep the tight box; padding SHALL be a
-canonical rendering rule, identified as `avg10`. Inference and other
-pixel-reading tasks SHALL read the unpadded box.
+Canonical ROI products SHALL cover the ROI's canonical crop: its box grown by
+margin 0.21 in mode `box_area_fraction`, which equals `q = (0.1 * w + 0.1 * h) / 4`
+pixels per side, then clipped to the fullframe. The catalogue SHALL keep the
+tight box; the padding SHALL be a canonical rendering rule, identified as
+`avg10`. Pixel-reading tasks other than segmentation SHALL read the unpadded box.
+
+#### Scenario: avg10 is the margin rule at 0.21
+- **WHEN** a box is grown by margin 0.21 in mode `box_area_fraction`
+- **THEN** its per-side padding SHALL equal `(0.1 * w + 0.1 * h) / 4` before
+  rounding, so its width and height grow by 10% on average
 
 #### Scenario: Padding averages ten percent of width and height
 - **WHEN** an ROI's box is `(100, 60, 200, 120)`, so `w` is 100 and `h` is 60
@@ -689,6 +699,48 @@ pixel-reading tasks SHALL read the unpadded box.
   `(100, 60, 200, 120)`
 - **THEN** its staged chip SHALL be the `(100, 60, 200, 120)` crop, not the
   canonical crop
+
+### Requirement: Margins are a value with an explicit mode
+A margin SHALL be a value `margin` with a `margin_mode`: `pixels` (an integer
+per side), `mask_area_fraction`, or `box_area_fraction`. In both fraction
+modes `margin` SHALL be the fractional growth in area, applied on every side.
+Margins SHALL apply to masks (postprocessing) and boxes (crops and padding).
+
+#### Scenario: Mask area fraction grows the mask outward
+- **WHEN** a mask of area `A` is given margin `f` in mode `mask_area_fraction`
+- **THEN** it SHALL be dilated by `sqrt(A / pi) * (sqrt(1 + f) - 1)` pixels
+
+#### Scenario: Box area fraction pads every side
+- **WHEN** a box of width `w` and height `h` is given margin `f` in mode
+  `box_area_fraction`
+- **THEN** each side SHALL be padded by `((w + h) / 2) * (sqrt(1 + f) - 1) / 2`
+  pixels
+
+#### Scenario: The two fraction modes agree on a disc
+- **WHEN** a disc-shaped mask and its bounding box are given the same margin
+  `f` in the two fraction modes
+- **THEN** the dilated mask's bounding box and the padded box SHALL agree to
+  within one pixel per side (exactly, for an ideal disc)
+
+#### Scenario: Pixel margins are integers
+- **WHEN** a margin in mode `pixels` is not a whole number
+- **THEN** validation SHALL reject it
+
+### Requirement: Margins resolve to stored whole pixels
+A fractional margin SHALL be rounded to whole pixels with halves rounded up,
+and a padded box SHALL be clipped to the fullframe. Records SHALL store
+`margin`, `margin_mode`, and the resolved pixels, and a box margin SHALL also
+store the final box. Readers SHALL use the stored values, never recompute them.
+
+#### Scenario: Resolved pixels are reused
+- **WHEN** a canonical publication is re-rendered into staging
+- **THEN** the renderer SHALL use the publication's stored crop, not a crop
+  recomputed from `margin`
+
+#### Scenario: Clipping makes padding uneven at the edge
+- **WHEN** a padded box would extend past the fullframe's left edge
+- **THEN** the stored final box SHALL be clipped at 0 and its other sides SHALL
+  keep their full padding
 
 ### Requirement: Canonical ROI heightmaps are three-decimal CSV
 The system SHALL write canonical ROI heightmap products
@@ -922,7 +974,7 @@ default association. ROIs of different FFIDs of one slide section that share
 - **AND** no association record SHALL exist for either ROI
 
 ### Requirement: Object links record exceptions in SQL
-The system SHALL keep exceptions to the default association in an
+The service SHALL keep exceptions to the default association in an
 append-only SQL `object_link` table. A link SHALL be of one kind:
 `additional_object` (a further `objid` in an ROI holding inseparable
 objects), `reassigned` (a published ROI found to depict another object), or
