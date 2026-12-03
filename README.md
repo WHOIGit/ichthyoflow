@@ -18,3 +18,17 @@ Authoritative requirements live in
 
 The Prefect functions have not been implemented yet; the schemas in
 `src/ichthyoflow/schemas/` define the intended task boundaries.
+
+## Associated repos
+
+- [ichthyolith-improv](https://github.com/WHOIGit/ichthyolith-improv): the catalogue
+  service and its client and record schemas; ichthyoflow writes all catalogue
+  records through it
+- [sati](https://github.com/WHOIGit/sati): tiled object detection (`[sati]` extra,
+  ROI detection flow)
+- [sam2plus](https://github.com/WHOIGit/sam2plus): SAM2 segmentation core (`[sam2plus]`
+  extra, ROI segmentation flow)
+- [ichthyoflow-deploy](https://github.com/WHOIGit/ichthyoflow-deploy): pins released
+  commits of all of the above and builds and deploys the images
+- [improv](https://github.com/WHOIGit/improv): the image-provenance framework
+  ichthyolith-improv builds on
