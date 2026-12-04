@@ -1,0 +1,92 @@
+# Development fixture manifest for `python -m ichthyoflow.seed` (tasks 1.5, 1.5a).
+#
+# Covers every required development category:
+#   - verified_rois  : LS 20 verified fullframes without AutoMorph associations
+#   - automorph_rois : fullframes carrying historic AutoMorph ROI associations
+#   - no_rois        : fullframes with no ROIs determined yet (ready for detection)
+#   - big frame      : ODP-1209/D016B (local) and ODP-1209/D016A (optional when drive/VAST is mounted)
+#   - delivery=inbox : raw .tif fullframe placed into ichthyoflow_inbox/ for
+#                      prepare_inbox_ingest -> ingest_inbox
+#
+# Raw imagery is never committed to git or baked into images; `seed-dev` mounts
+# `ichthyoflow-deploy/FIXTURE/` (or a custom directory) read-only into the container.
+
+version: 1
+default_instrument_id: whoi_keyence
+
+fixtures:
+  - ffid: 137__ODP-1260__B_17R_7W_131-132cm__N1of1_Z200
+    category: automorph_rois
+    delivery: ingest
+    instrument_id: whoi_keyence
+    acquired_at: "2025-06-01T00:00:00Z"
+    source_image: 137__ODP-1260__B_17R_7W_131-132cm__N1of1_Z200.png
+    source_heightmap: 137__ODP-1260__B_17R_7W_131-132cm__N1of1_Z200.heightmap.npz
+    ff_original_file: 1260B_137_17R_7W_131-132cm_g38um_N1of1_200x.png
+    import_rois: true
+    notes: "Baseline fixture with 8 verified + AutoMorph ROIs and heightmap."
+
+  - ffid: 002__ODP-689__B_10H_1W_61-65cm__N1of1_Z200
+    category: automorph_rois
+    delivery: ingest
+    instrument_id: whoi_keyence
+    acquired_at: "2025-06-01T00:00:00Z"
+    source_image: 002__ODP-689__B_10H_1W_61-65cm__N1of1_Z200.png
+    ff_original_file: 002__ODP-689__B_10H_1W_61-65cm__N1of1_Z200.png
+    import_rois: true
+    notes: "Compact ODP-689 frame with AutoMorph-associated ROI."
+
+  - ffid: 057__IODP-U1553__B_27X_1W_1-5cm__N2of2_Z200
+    category: verified_rois
+    delivery: ingest
+    instrument_id: whoi_keyence
+    acquired_at: "2025-06-01T00:00:00Z"
+    source_image: 057__IODP-U1553__B_27X_1W_1-5cm__N2of2_Z200.png
+    ff_original_file: 57_U1553B_27X_1W_1-5cm_N2of2_Z200x.png
+    import_rois: true
+    notes: "IODP-U1553 frame with 4 LS 20 verified ROIs (no AutoMorph)."
+
+  - ffid: 130__IODP-U1553__D_6R_4W_21-24cm__N2of2_Z200
+    category: no_rois
+    delivery: ingest
+    instrument_id: whoi_keyence
+    acquired_at: "2025-06-01T00:00:00Z"
+    source_image: 130__IODP-U1553__D_6R_4W_21-24cm__N2of2_Z200.png
+    ff_original_file: 130_U1553D_6R_4W_21-24cm_N2of2_Z200x.png
+    import_rois: false
+    notes: "IODP-U1553 frame with no ROIs yet; ready for detection."
+
+  - ffid: 008__DSDP-386__35R_3W_112-114cm__N1of1_Z200
+    category: verified_rois
+    delivery: inbox
+    instrument_id: whoi_keyence
+    acquired_at: "2025-06-01T00:00:00Z"
+    source_image: 008__DSDP-386__35R_3W_112-114cm__N1of1_Z200.tif
+    inbox_image_name: 008__DSDP-386__35R_3W_112-114cm__N1of1_Z200.tif
+    ff_original_file: DSDP-386-A04-8-35R-3W-112-114cm_N1of1_z200x_2d.tif
+    import_rois: false
+    notes: "Raw TIFF placed in ichthyoflow_inbox/ for prepare_inbox_ingest -> ingest_inbox."
+
+  - ffid: D016B__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200
+    category: verified_rois
+    delivery: ingest
+    instrument_id: harvard_keyence
+    acquired_at: "2025-06-01T00:00:00Z"
+    slide_id: DP37
+    source_image: ODP-1209/D016B__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200.png
+    ff_original_file: ODP-1209C-DP37-16-2-11H-3W-130-132cm_picked_N1of2_z200x_2d.png
+    import_rois: true
+    notes: "Large ODP-1209 fullframe (~817 MB) with verified ROIs."
+
+  - ffid: D016A__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200
+    category: no_rois
+    delivery: ingest
+    instrument_id: harvard_keyence
+    acquired_at: "2025-06-01T00:00:00Z"
+    slide_id: DP36
+    source_image: ODP-1209/D016A__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200.png
+    source_heightmap: ODP-1209/D016A__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200.heightmap.npz
+    ff_original_file: ODP-1209C-DP36-16-11H-3W-130-132cm_picked_N1of2_z200x_2d.png
+    import_rois: false
+    optional: true
+    notes: "Large ODP-1209 frame with no ROIs yet; seeded automatically when placed under FIXTURE/ODP-1209/."

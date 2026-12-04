@@ -90,14 +90,6 @@ FLOW_REGISTRY: tuple[FlowSpec, ...] = (
         description="Regenerate fullframe_annotated JPEG from the current catalogue state.",
     ),
     FlowSpec(
-        deployment_name="backfill-vast",
-        module="ichthyoflow.flows.backfill_vast",
-        attribute="backfill_vast",
-        work_pool=POOL_CPU,
-        required_extra=None,
-        description="Backfill fullframes and interim ROIs from the VAST snapshot.",
-    ),
-    FlowSpec(
         deployment_name="detect-rois",
         module="ichthyoflow.flows.detect_rois",
         attribute="detect_rois",

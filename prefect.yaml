@@ -37,12 +37,6 @@ deployments:
     work_pool:
       name: cpu
 
-  - name: backfill-vast
-    entrypoint: ichthyoflow.flows.backfill_vast:backfill_vast
-    description: Backfill fullframes and interim ROIs from the VAST snapshot.
-    work_pool:
-      name: cpu
-
   - name: detect-rois
     entrypoint: ichthyoflow.flows.detect_rois:detect_rois
     description: Run SATI ROI detection on one registered fullframe.
