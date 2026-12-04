@@ -19,6 +19,59 @@ heightmap arrays as transient orchestration results.
 - **THEN** downstream work SHALL be able to consume the persisted reference
   without requiring the prior task's in-memory result
 
+### Requirement: A pre-ingest flow proposes an ingest config
+A `prepare_inbox_ingest` flow SHALL list the inbox, pair each `.tif` with its
+height-export `.csv` by file stem, parse each file name into a proposed
+`ffid` and registration facts where it can, and write an ingest config
+(`ichthyoflow_inbox/ingest-config-{UTC timestamp}.yaml`) for a person to
+review and edit. Fields it cannot fill SHALL be left empty with a note. It
+SHALL NOT register or ingest anything.
+
+#### Scenario: A parsable name is pre-filled
+- **WHEN** the inbox holds `D016A__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200.tif` and its `.csv`
+- **THEN** the config SHALL hold one entry pointing at both files with the
+  `ffid` `D016A__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200` filled in
+
+#### Scenario: An unparsable name is left for the reviewer
+- **WHEN** the inbox holds `scan_0042.tif`
+- **THEN** its entry SHALL have an empty `ffid` and a note saying the name
+  could not be parsed
+
+### Requirement: The ingest flow ingests what a reviewed config names
+An `ingest_inbox` flow SHALL take an ingest config key, validate every entry
+before ingesting any (an entry may be marked `skip`), and for each entry
+convert the `.tif` losslessly to PNG and the height-export CSV to a float32
+NPZ (keeping `-1`), then ingest the fullframe as any other. It SHALL move each
+ingested entry's files to `ichthyoflow_inbox_done/`, and the config itself once
+every entry is done.
+
+#### Scenario: An incomplete config is refused
+- **WHEN** a config entry that is not marked `skip` has no `ffid`
+- **THEN** the flow SHALL fail validation before ingesting any entry
+
+#### Scenario: A partial failure can be resumed
+- **WHEN** one of three entries fails to ingest
+- **THEN** the two ingested entries' files SHALL be in the done prefix, the
+  failed entry's files and the config SHALL stay in the inbox, and re-running
+  the flow with the same config SHALL ingest only the remaining entry
+
+### Requirement: ichthyoflow seeds the development stack
+ichthyoflow SHALL provide a seeding entry point that reads the development
+fixture manifest and, through `IchthyolithImprovClient` and the S3 store,
+loads it into a development stack: it SHALL put the raw files of some fixture
+fullframes into the dev inbox, and fully ingest the others with their existing
+ROI states. Seeding SHALL be idempotent.
+
+#### Scenario: Seeding twice
+- **WHEN** the seeding entry point runs twice against the same dev stack
+- **THEN** the second run SHALL add no objects, registrations or records
+
+#### Scenario: The dev inbox has work to do
+- **WHEN** seeding finishes
+- **THEN** the dev inbox SHALL hold the raw `.tif` (and `.csv`, where one
+  exists) of the fixtures marked for the inbox, ready for
+  `prepare_inbox_ingest`
+
 ### Requirement: Targets reference ROI and mask inputs by catalogue recipe
 Segmentation, feature, and morphotype targets SHALL identify their inputs by
 catalogue recipe: the ROI state (`roiid`, `roi_mark`, box) and, where a mask

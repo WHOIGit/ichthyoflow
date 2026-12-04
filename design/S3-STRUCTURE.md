@@ -4,6 +4,16 @@ Authoritative rules: `openspec/changes/define-pipeline-data-contracts/specs/pipe
 This file is the quick human-readable map. Live copy: `/srv/paleofishes/ichthyolith_imagery/`
 (VM `dove`, NFS) = VAST `paleofishes/ichthyolith_imagery/`.
 
+
+## Bucket `paleofishes` beside the imagery
+
+| Prefix | Holds |
+|---|---|
+| `ichthyolith_imagery/` | everything below (fullframes, canonical ROI products, `roi_staging/`) |
+| `models/` | model files (single files, eg `.pt`), registered in ichthyolith-db's `model` table |
+| `ichthyoflow_inbox/` | raw, not-yet-standardized fullframes (`.tif` + height-export `.csv`, original names), plus `ingest-config-*.yaml` files written by `prepare_inbox_ingest` for review; `ingest_inbox` ingests what a config names |
+| `ichthyoflow_inbox_done/` | raw files moved here once ingested (same relative path), and each config once all its entries are done |
+
 ## Identifiers
 
 `site  = {site_type}-{site_number}`

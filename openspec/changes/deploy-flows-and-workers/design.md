@@ -67,6 +67,26 @@ the registry. A worker validates its `ICHTHYOFLOW_FLOWS` against installed
 extras at start-up, so a misconfigured image fails immediately instead of on
 its first run.
 
+
+### Settings
+
+Workers and the registration job read only environment variables;
+ichthyoflow-deploy's `dotenv*` templates list every one.
+
+| Variable | Meaning | Default |
+|---|---|---|
+| `PREFECT_API_URL` | Prefect server API | required |
+| `ICHTHYOFLOW_FLOWS` | flows this worker runs | required for workers |
+| `ICHTHYOLITH_DB_URL`, `ICHTHYOLITH_DB_TOKEN` | catalogue service and its token | required |
+| `ICHTHYOFLOW_S3_ENDPOINT`, `ICHTHYOFLOW_S3_BUCKET`, `AWS_*` | S3 endpoint, bucket and credentials | required |
+| `ICHTHYOFLOW_S3_ROOT_PREFIX` | imagery prefix | `ichthyolith_imagery/` |
+| `ICHTHYOFLOW_S3_MODELS_PREFIX` | model files prefix | `models/` |
+| `ICHTHYOFLOW_S3_INBOX_PREFIX` | raw fullframes awaiting ingest | `ichthyoflow_inbox/` |
+| `ICHTHYOFLOW_S3_INBOX_DONE_PREFIX` | ingested raw files and their configs | `ichthyoflow_inbox_done/` |
+| `ICHTHYOFLOW_CACHE_DIR` | local cache of S3 artifacts, mirroring the bucket's key layout | required for GPU workers |
+| `ICHTHYOFLOW_POOL_LIMIT_CPU` | `cpu` pool concurrency | required for registration |
+| `ICHTHYOFLOW_POOL_LIMIT_GPU_SATI`, `ICHTHYOFLOW_POOL_LIMIT_GPU_SAM2PLUS` | GPU pool concurrency | `1` |
+
 ## Risks / Trade-offs
 
 - [Both GPU extras resolve in one lock and must agree on torch] → Today both

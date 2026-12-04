@@ -42,10 +42,11 @@ flow or its tasks, so the package imports without them.
 - **WHEN** the CPU image, built without extras, imports the flow registry
 - **THEN** the import SHALL succeed even though sati and sam2plus are absent
 
-### Requirement: A worker serves only the flows it is configured for
-A worker SHALL serve the flows named in `ICHTHYOFLOW_FLOWS`. At start-up it
-SHALL fail, naming the flow and its extra, if a selected flow needs an extra
-that is not installed.
+### Requirement: Workers are Prefect process workers, one per pool
+Each worker SHALL be a Prefect process worker polling its image's work pool;
+flows SHALL NOT run through `flow.serve`. A worker SHALL run only the flows
+named in `ICHTHYOFLOW_FLOWS`. At start-up it SHALL fail, naming the flow and
+its extra, if a selected flow needs an extra that is not installed.
 
 #### Scenario: A sati worker serves detection only
 - **WHEN** a worker starts with `ICHTHYOFLOW_FLOWS=detect_rois`
@@ -60,8 +61,10 @@ that is not installed.
 Each worker image (CPU, sati, sam2plus) SHALL poll its own work pool
 (`cpu`, `gpu-sati`, `gpu-sam2plus`), and each pool SHALL have a concurrency
 limit, so GPU models do not compete for one GPU by default. All non-GPU
-flows, maintenance flows included, SHALL share the `cpu` pool, whose limit is
-a setting.
+flows, maintenance flows included, SHALL share the `cpu` pool. The
+registration job SHALL create the pools with limits from
+`ICHTHYOFLOW_POOL_LIMIT_CPU` (required), `ICHTHYOFLOW_POOL_LIMIT_GPU_SATI` and
+`ICHTHYOFLOW_POOL_LIMIT_GPU_SAM2PLUS` (default 1).
 
 #### Scenario: A maintenance flow runs on the CPU pool
 - **WHEN** `replace_fullframe` is started from the UI
@@ -97,9 +100,20 @@ the existing write rules: immutable keys are checked by HEAD and
 - **THEN** it SHALL write mask products to S3 and commit mask states through
   the catalogue service, without access to the service's local store
 
+### Requirement: Settings are named environment variables
+Workers and the registration job SHALL read their settings from environment
+variables with the names listed in this change's design ("Settings"), and
+SHALL fail at start-up naming any required variable that is missing.
+
+#### Scenario: A missing catalogue URL stops the worker
+- **WHEN** a worker starts without `ICHTHYOLITH_DB_URL`
+- **THEN** it SHALL exit before polling and name the missing variable
+
 ### Requirement: Worker images are built from one Dockerfile
 All worker images SHALL be built from one Dockerfile with an `EXTRAS` build
-argument and `uv sync --frozen`, without Nix. GPU images SHALL run on hosts
+argument and `uv sync --frozen`, without Nix, with the ichthyoflow-deploy
+root (the parent of the sibling repos) as build context, because the path
+sources `../sati`, `../sam2plus` and `../ichthyolith-db` resolve only there. GPU images SHALL run on hosts
 with the NVIDIA container toolkit.
 
 #### Scenario: Building the sati image

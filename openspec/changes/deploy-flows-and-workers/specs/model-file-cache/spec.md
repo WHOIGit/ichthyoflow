@@ -12,7 +12,13 @@ exports are not supported.
 Workers SHALL read model files through amplify-storage-utils' `CachingStore`,
 with ichthyoflow's S3 store as the main store and a local filesystem store as
 the cache. ichthyoflow's S3 store SHALL implement amplify's `ObjectStore`
-interface for this.
+interface for this. The local cache SHALL live under `ICHTHYOFLOW_CACHE_DIR`
+and mirror the bucket's key layout: an object at key `K` in
+`s3://paleofishes/` is cached at `ICHTHYOFLOW_CACHE_DIR/K`.
+
+#### Scenario: Cache location
+- **WHEN** `ICHTHYOFLOW_CACHE_DIR` is `/cache` and a run uses `s3://paleofishes/models/sam2.1_hiera_large.pt`
+- **THEN** the cached copy SHALL be `/cache/models/sam2.1_hiera_large.pt`
 
 #### Scenario: Second run uses the cached file
 - **WHEN** two runs on one worker use the same model file

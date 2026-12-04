@@ -530,6 +530,32 @@ The `fullframe_zarr/` prefix is reserved and not defined by this change.
 - **AND** the staged chip key SHALL have the `ffid` as the directory after
   `roi_staging/v{renderer_version}/{site}/`
 
+### Requirement: Raw fullframes arrive in the inbox
+Fullframes that are not yet standardized SHALL be delivered to
+`s3://paleofishes/ichthyoflow_inbox/`, outside the imagery prefix, as a
+`.tif` image and, when acquired, its instrument height export `.csv`, under
+their original file names. Inbox objects SHALL be inputs only, never
+canonical products.
+
+#### Scenario: A raw delivery
+- **WHEN** an imaging session produces `scan_0042.tif` and its height export
+- **THEN** both files SHALL be placed in `ichthyoflow_inbox/` under those names
+
+### Requirement: Ingested raw files move to the done prefix
+Once a fullframe is ingested, its raw files SHALL be moved to
+`s3://paleofishes/ichthyoflow_inbox_done/` under the same relative path, and
+its registration SHALL record their keys there and their SHA-256s.
+
+#### Scenario: Ingested files move to the done prefix
+- **WHEN** a fullframe is ingested from `ichthyoflow_inbox/scan_0042.tif`
+- **THEN** the file SHALL be at `ichthyoflow_inbox_done/scan_0042.tif` and no
+  longer in the inbox, and the registration SHALL record that key and its
+  SHA-256
+
+#### Scenario: A move never overwrites
+- **WHEN** the done prefix already holds a different object at the target key
+- **THEN** the move SHALL fail as a conflict, and the inbox file SHALL stay
+
 ### Requirement: Object writes never rely on conditional PUT
 VAST S3 does not support `If-None-Match`, so the system SHALL NOT use
 conditional PUTs. Before writing an immutable key, a writer SHALL HEAD it and

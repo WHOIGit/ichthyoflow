@@ -10,7 +10,7 @@
 
 - [ ] 2.1 Make `stores/s3.ObjectStore` implement amplify's `storage.object.ObjectStore` (`get`, `put` → `put_immutable`, `exists`, `delete`, `keys(prefix=)`); verify with moto, without importing `storage.s3`.
 - [ ] 2.2 Implement the cache store (subclass of `FilesystemStore`): temp file and rename, SHA-256 check against the model reference, `path(key)`; verify a corrupted entry is re-downloaded and two concurrent fetches never expose a partial file.
-- [ ] 2.3 Wire `CachingStore(main=S3, cache=local)` for model references under `models/`; verify a second run does not download.
+- [ ] 2.3 Wire `CachingStore(main=S3, cache=local)` for model references under `ICHTHYOFLOW_S3_MODELS_PREFIX` (default `models/`), caching into `ICHTHYOFLOW_CACHE_DIR` with the bucket's key layout (`models/x.pt` → `$ICHTHYOFLOW_CACHE_DIR/models/x.pt`); verify a second run does not download.
 
 ## 3. Catalogue access
 
@@ -19,11 +19,11 @@
 ## 4. Flow registry and serving
 
 - [ ] 4.1 Add a flow registry mapping each flow to its extra (none, `sati`, `sam2plus`) with lazy imports; verify the CPU environment imports every flow module.
-- [ ] 4.2 Add the worker entry point that serves `ICHTHYOFLOW_FLOWS` and fails at start-up on a missing extra; verify both scenarios.
+- [ ] 4.2 Add the worker entry point: a Prefect process worker on its image's pool (not `flow.serve`) that runs only `ICHTHYOFLOW_FLOWS`, reads the settings variables, and fails at start-up on a missing extra or a missing required variable; verify those scenarios.
 - [ ] 4.3 Make GPU flows take one fullframe per run (its ROIs for segmentation, the fullframe for detection) and load models once per run; verify forty ROI states load SAM2 once and three detection requests create three runs.
 
 ## 5. Deployments and images
 
-- [ ] 5.1 Define every flow, including maintenance flows, in `prefect.yaml` with one work pool per image (`cpu` for every non-GPU flow including maintenance, `gpu-sati`, `gpu-sam2plus`) and concurrency limits (the `cpu` limit a setting); verify each deployment starts from the UI with validated parameters.
-- [ ] 5.2 Add the idempotent registration job; verify a second run leaves the same pools and deployments.
-- [ ] 5.3 Add the Dockerfile with `EXTRAS` and `uv sync --frozen`; verify the sati image lacks SAM2 and the CPU image lacks torch.
+- [ ] 5.1 Define every flow, including maintenance flows, in `prefect.yaml` with one work pool per image (`cpu` for every non-GPU flow including maintenance, `gpu-sati`, `gpu-sam2plus`) and concurrency limits from `ICHTHYOFLOW_POOL_LIMIT_CPU` (required), `ICHTHYOFLOW_POOL_LIMIT_GPU_SATI` and `ICHTHYOFLOW_POOL_LIMIT_GPU_SAM2PLUS` (default 1); verify each deployment starts from the UI with validated parameters.
+- [ ] 5.2 Add the idempotent registration job, which creates the work pools and deployments (ichthyoflow-deploy only supplies the settings); verify a second run leaves the same pools and deployments.
+- [ ] 5.3 Add the Dockerfile with `EXTRAS` and `uv sync --frozen`, built with the ichthyoflow-deploy root as context (ichthyoflow-deploy's `scripts/images` builds it); verify the sati image lacks SAM2 and the CPU image lacks torch.
