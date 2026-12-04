@@ -64,9 +64,11 @@ stored under the `ff_original_file` column.
   - a cut may be the roi's tight box (what inference reads), its padded canonical crop,
     or any other requested crop; only the tight box is stored in the catalogue
 
-canonical ROI products cover the padded canonical crop, rule `avg10`: the tight box grown by
-  `q = (0.1*w + 0.1*h) / 4` px per side (rounded, halves up), clipped to the fullframe,
-  i.e. width and height grow by the average of 10% of each
+canonical ROI products cover the canonical margin crop. Default: box margin 0.21
+  (`box_area_fraction`), i.e. the tight box grown by `q = (0.1*w + 0.1*h) / 4` px per side
+  (rounded, halves up), clipped to the fullframe, so width and height grow by the average
+  of 10% of each. When the roi has a non-draft mask, the crop may instead be the mask's
+  bounding box grown in `mask_area_fraction` mode
   - eg: (`100`,`60`,`200`,`120`) -> q = 4 -> (`96`,`56`,`204`,`124`)
 
 `mask_hash` is the first 8 hex of `mask_sha256`, the SHA-256 of the mask's catalogue geometry
@@ -81,7 +83,7 @@ canonical ROI products cover the padded canonical crop, rule `avg10`: the tight 
 |---|---|---|
 | audience | people, external consumers, dataset exports | pipeline processes |
 | addressed by | `roiid` (stable, human-findable) | recipe: renderer version + ffid + roi number + `roi_coords` [+ `mask_hash`] |
-| crop | padded `avg10` (box margin 0.21) | any; inference reads the tight box (segmentation reads the fullframe) |
+| crop | margin crop (default box margin 0.21; or mask-based) | any; inference reads the tight box (segmentation reads the fullframe) |
 | content at a key | replaced on republish (`canonical_publication` record + SHA-256 tracks it) | never changes; wiped and rebuilt identically |
 | catalogue | `canonical_publication` lists keys + checksums | no keys stored, recipes only |
 

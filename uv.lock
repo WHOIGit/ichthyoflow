@@ -1194,7 +1194,7 @@ version = "0.0.0"
 source = { editable = "." }
 dependencies = [
     { name = "boto3" },
-    { name = "improv", extra = ["db"] },
+    { name = "ichthyolith-db" },
     { name = "numpy" },
     { name = "pillow" },
     { name = "prefect" },
@@ -1223,7 +1223,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "boto3" },
-    { name = "improv", extras = ["db"], git = "https://github.com/WHOIGit/improv.git?rev=8f24454a56c2aa1fc0bb6894134aa51e35af0ac9" },
+    { name = "ichthyolith-db", editable = "../ichthyolith-db" },
     { name = "numpy", specifier = ">=2" },
     { name = "pillow", specifier = ">=11" },
     { name = "prefect", specifier = ">=3,<4" },
@@ -1243,6 +1243,26 @@ dev = [
     { name = "moto", extras = ["s3"], specifier = ">=5" },
     { name = "pytest", specifier = ">=9,<10" },
 ]
+
+[[package]]
+name = "ichthyolith-db"
+version = "0.0.0"
+source = { editable = "../ichthyolith-db" }
+dependencies = [
+    { name = "improv", extra = ["db"] },
+    { name = "pydantic" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "improv", extras = ["db"], git = "https://github.com/WHOIGit/improv.git?rev=8f24454a56c2aa1fc0bb6894134aa51e35af0ac9" },
+    { name = "improv", extras = ["service", "vastdb"], marker = "extra == 'service'", git = "https://github.com/WHOIGit/improv.git?rev=8f24454a56c2aa1fc0bb6894134aa51e35af0ac9" },
+    { name = "pydantic", specifier = ">=2,<3" },
+]
+provides-extras = ["service"]
+
+[package.metadata.requires-dev]
+dev = [{ name = "pytest", specifier = ">=9,<10" }]
 
 [[package]]
 name = "idna"

@@ -22,7 +22,7 @@ fetched from S3 once per machine, from one repo.
 - One work pool per image, each with a concurrency limit.
 - GPU flows take a batch per run (one fullframe), since Prefect runs each flow
   run in a fresh subprocess and models reload per run.
-- Model files under `s3://paleofishes/ichthyolith_models/` are cached locally
+- Model files under `s3://paleofishes/models/` are cached locally
   through amplify-storage-utils' `CachingStore`, with a filesystem cache that
   writes atomically, verifies SHA-256, and returns file paths.
 - One Dockerfile with an `EXTRAS` build argument builds all worker images; the

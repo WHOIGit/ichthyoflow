@@ -3,7 +3,8 @@
 ## Purpose
 
 Defines how workers obtain verified local copies of model files stored under
-`s3://paleofishes/ichthyolith_models/`.
+`s3://paleofishes/models/`. Models are single files; directory
+exports are not supported.
 
 ## ADDED Requirements
 

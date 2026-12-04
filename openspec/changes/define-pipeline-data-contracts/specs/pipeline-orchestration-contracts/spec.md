@@ -87,8 +87,9 @@ inference configuration and therefore of the mask's recipe.
 
 ### Requirement: Segmentation requests are batched by fullframe
 A `MaskSegmentationRequest` SHALL carry one canonical fullframe reference, the
-ROI states to segment on it, the model reference, and the inference parameter
-hash. A run SHALL segment every ROI in the request, loading the model once.
+ROI states to segment on it, the model reference, and the resolved
+segmentation options; the inference parameter hash is derived from those
+options and recorded with the results. A run SHALL segment every ROI in the request, loading the model once.
 
 #### Scenario: One run segments a fullframe's ROIs
 - **WHEN** a fullframe has forty validated ROI states awaiting masks
@@ -113,19 +114,19 @@ the largest connected component), no hole filling, and margin 0.
 
 ### Requirement: Models are identified by file name and content hash
 Model files usable by flows SHALL live under
-`s3://paleofishes/ichthyolith_models/`. A model reference SHALL be the file
-name plus the SHA-256 of its bytes; a directory-style export SHALL be
-identified by a tree hash of its sorted relative paths and per-file SHA-256s,
-as sati's `model_hash` v2. Results SHALL record the model reference.
+`s3://paleofishes/models/`. A model reference SHALL be the file
+name plus the SHA-256 of its bytes. Models SHALL be single files (for example
+`.pt`); directory exports are not supported. Each model SHALL be registered
+in the `ichthyolith-db` model table, and results SHALL record the model
+reference.
 
 #### Scenario: A retrained model cannot reuse an identity
 - **WHEN** a model file is replaced by a retrained file of the same name
 - **THEN** its model reference SHALL differ, because its SHA-256 differs
 
-#### Scenario: A directory export is identified by its contents
-- **WHEN** two directory exports hold identical files at identical relative
-  paths under different root names
-- **THEN** they SHALL have the same model reference hash
+#### Scenario: A directory export is rejected
+- **WHEN** a model reference points at a directory
+- **THEN** it SHALL be rejected as unsupported
 
 #### Scenario: A worker uses a cached copy
 - **WHEN** a worker has a local copy of a model file
@@ -136,8 +137,10 @@ as sati's `model_hash` v2. Results SHALL record the model reference.
 `inference_parameter_hash` SHALL be the SHA-256 of the RFC 8785 canonical
 JSON of a hash-format version and the fully resolved inference options, every
 default filled in and every mode explicit. Tool and library versions, model
-references, and the images being inferred SHALL be excluded. Results SHALL
-record tool versions in provenance.
+references, and the images being inferred SHALL be excluded. ichthyoflow
+SHALL compute it for every producer (sati and sam2plus alike) from the options
+the producer reports as applied. Results SHALL record tool versions in
+provenance.
 
 #### Scenario: Key order does not matter
 - **WHEN** two configurations contain the same keys and values in different
@@ -230,31 +233,17 @@ create a human review task.
 - **THEN** the workflow SHALL persist the inference revision and return a
   durable Label Studio task reference before ending
 
-### Requirement: Inference can optionally skip human-annotated fullframes
-Detection, mask, and morphotype inference SHALL run on every requested FFID
-by default, including FFIDs with human states. An optional skip flag SHALL
-exclude FFIDs that have any human ROI, mask, or morphotype state and report
-them as skipped. Detection on an FFID with existing ROIs SHALL append inference
-states to the ROIs it matches at IoU >= 0.5 and SHALL append the other boxes
-as drafts. Inference states SHALL NOT override human states.
+### Requirement: Inference runs on every requested fullframe
+Detection, mask, and morphotype inference SHALL run on every FFID a user
+requests, including FFIDs with human states; whether to run is the user's
+choice. Detection on an FFID with existing ROIs SHALL append inference states
+to the ROIs it matches at IoU >= 0.5 and SHALL append the other boxes as
+drafts. Inference states SHALL NOT override human states.
 
-#### Scenario: Human-annotated fullframe is re-inferred by default
-- **WHEN** mask inference runs without the skip flag on an ROI with a human
-  mask state
+#### Scenario: Human-annotated fullframe is re-inferred
+- **WHEN** mask inference runs on an ROI with a human mask state
 - **THEN** the workflow SHALL append the inferred mask state and its geometry
 - **AND** the human mask state SHALL remain current
-
-#### Scenario: Skip flag excludes human-annotated fullframes
-- **WHEN** detection is requested with the skip flag for an FFID with human
-  ROI states
-- **THEN** the workflow SHALL NOT run detection on it and SHALL report it as
-  skipped
-
-#### Scenario: Skip flag applies to morphotype inference
-- **WHEN** morphotype inference is requested with the skip flag for an FFID
-  whose only human states are morphotype labels
-- **THEN** the workflow SHALL NOT run morphotype inference on its ROIs and
-  SHALL report the FFID as skipped
 
 ### Requirement: Human review uses a separate import workflow
 The system SHALL import Label Studio exports through a later workflow rather

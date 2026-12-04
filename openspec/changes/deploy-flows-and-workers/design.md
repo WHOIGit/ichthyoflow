@@ -7,7 +7,7 @@ defines how they run. Decisions taken 2026-12-02/03 with the user: Prefect
 deployments for all flows; GPU flows as optional extras of the one repo (the
 two separate worker repos were scaffolded and dropped); the catalogue as the
 `ichthyolith-db` service; models under
-`s3://paleofishes/ichthyolith_models/` cached locally with
+`s3://paleofishes/models/` cached locally with
 amplify-storage-utils; containers in production (Docker, possibly no Nix) and
 podman compose locally; `ichthyoflow-deploy` holds the four repos
 (ichthyoflow, ichthyolith-db, sati, sam2plus) as submodules in the

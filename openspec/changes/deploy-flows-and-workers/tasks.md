@@ -10,7 +10,7 @@
 
 - [ ] 2.1 Make `stores/s3.ObjectStore` implement amplify's `storage.object.ObjectStore` (`get`, `put` → `put_immutable`, `exists`, `delete`, `keys(prefix=)`); verify with moto, without importing `storage.s3`.
 - [ ] 2.2 Implement the cache store (subclass of `FilesystemStore`): temp file and rename, SHA-256 check against the model reference, `path(key)`; verify a corrupted entry is re-downloaded and two concurrent fetches never expose a partial file.
-- [ ] 2.3 Wire `CachingStore(main=S3, cache=local)` for model references under `ichthyolith_models/`; verify a second run does not download.
+- [ ] 2.3 Wire `CachingStore(main=S3, cache=local)` for model references under `models/`; verify a second run does not download.
 
 ## 3. Catalogue access
 

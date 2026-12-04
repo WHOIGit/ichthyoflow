@@ -78,8 +78,8 @@ task that reads staged pixels (`extract_mask_features`,
 `classify_morphotype`), `materialize_staging` checks
 `roi_staging/v{renderer_version}/`, renders missing products in per-`ffid`
 batches, and supplies the `S3ObjectRef`s that the task request carries.
-These tasks read the tight ROI box; only canonical products use the padded
-`avg10` crop (box margin 0.21).
+These tasks read the tight ROI box; only canonical products use the margin
+crop (default box margin 0.21, or a mask-based margin around a non-draft mask).
 
 `segment_rois` is the exception: it reads the canonical fullframe and lets
 sam2plus cut a window (default 1024 px) around each ROI box, so SAM sees
@@ -113,8 +113,8 @@ a side effect of ingestion.
 - **Human states win.** The current ROI, mask, or morphotype state is the
   latest human state when one exists; later inference is kept but does not
   replace it until a reviewer validates it.
-- **Inference runs everywhere by default.** An optional skip flag excludes
-  fullframes that already have human ROI, mask, or morphotype states.
+- **Inference runs where the user asks.** Re-running inference on a reviewed
+  fullframe appends inference states; human states stay current.
 - **Results record recipes, not staging keys**, plus the renderer version of
   the staged products they read, so they stay valid after staging is wiped.
 - **Writes are reconcilable.** An SQL ingest or import record is created

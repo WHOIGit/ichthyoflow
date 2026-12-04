@@ -48,7 +48,8 @@ workflows.
   recorded in provenance; a recipe identity combines all three).
 - Express margins as a value plus an explicit mode (`pixels`,
   `mask_area_fraction`, `box_area_fraction`) for mask postprocessing and box
-  padding; `avg10` becomes box margin 0.21.
+  padding; the canonical crop defaults to box margin 0.21 (formerly `avg10`)
+  and may use a mask-based margin around a non-draft mask.
 - Reach the catalogue, `mask_geometry`, and the registry through the
   `ichthyolith-db` service and `IchthyolithImprovClient`, which also own
   the persisted-record schemas; the service allocates marks keyed by the

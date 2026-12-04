@@ -1,10 +1,37 @@
-*.egg-info/
+# Python build and tool artifacts
 __pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
 .venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local environment and secrets (the committed template is `dotenv`)
+.env
+.env.*
+*.s3cfg
+
+# Local service volumes
+vols/
+
+# openspec change metadata is tracked
+!.openspec.yaml
+
+# Dotfiles are ignored except these
 .*
+!.gitignore
 !.gitattributes
+!.gitkeep
+!.openspec.yaml
+
+# Local-only files
 TODO.md
-src/ichthyoflow/flows/tutorial_00_hello.py
 data/
+src/ichthyoflow/flows/tutorial_00_hello.py
 src/ichthyoflow/flows/backfill_vast.py
 tests/flows/test_backfill_vast.py

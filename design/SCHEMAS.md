@@ -19,8 +19,8 @@ Identity, provenance and the append-only revision base used by every process.
 
 Source: [`diagrams/schemas_catalogue.mmd`](diagrams/schemas_catalogue.mmd)
 
-`CanonicalPublication` does not yet carry the canonical crop (`roi_coords`,
-padding rule `avg10`) or per-file checksums that the spec now requires (task
+`CanonicalPublication` does not yet carry the canonical crop (`margin`,
+`margin_mode`, resolved pixels, final crop box, and the mask used if any) or per-file checksums that the spec now requires (task
 4b.3).
 
 ## Ingestion and ROI review (`ingestion.py`)

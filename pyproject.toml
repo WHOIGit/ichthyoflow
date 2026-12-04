@@ -17,9 +17,10 @@ dependencies = [
     "pycocotools>=2.0.8",
     # fullframe renditions (Label Studio WebP, annotated JPEG) and PNG conversion
     "pillow>=11",
-    # improv as a library: columnar store (local DuckDB+Parquet), models, plugins,
-    # and [db] for the SQLite OLTP tables. Pinned to the commit the design was read against.
-    "improv[db] @ git+https://github.com/WHOIGit/improv.git@8f24454a56c2aa1fc0bb6894134aa51e35af0ac9",
+    # catalogue client and persisted-record schemas; brings improv (pinned there).
+    # The current flows still use improv as a local library through it until they
+    # move to the service (define-pipeline-data-contracts tasks 3.5, 4.4).
+    "ichthyolith-db",
 ]
 
 [project.optional-dependencies]
@@ -42,6 +43,7 @@ dev = ["pytest>=9,<10", "moto[s3]>=5"]
 # sibling checkouts (submodules of ichthyoflow-deploy, in the same layout)
 sati = { path = "../sati", editable = true }
 sam2plus = { path = "../sam2plus", editable = true }
+ichthyolith-db = { path = "../ichthyolith-db", editable = true }
 # CUDA builds only from PyTorch's index (cu128 runs on the 595 driver / CUDA 13.2)
 torch = { index = "pytorch-cu128" }
 torchvision = { index = "pytorch-cu128" }

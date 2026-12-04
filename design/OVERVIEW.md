@@ -20,7 +20,7 @@ takes precedence over inference.
 ## Identifiers
 
 ```text
-site ─ sample ─ ssid (slide section) ─ ffid = {ssid}_{zoom} ─ roiid = {ffid}__roi{n:05}
+site ─ sample ─ ssid (slide section) ─ ffid = {ssid}[_fa{n}]_{zoom} ─ roiid = {ffid}__roi{n:05}
                                     └─ objid = {ssid}__obj{n:05}   (the physical fossil, across ffids)
 ```
 
@@ -52,7 +52,7 @@ common columns.
   service.
   Fullframes and ROIs are Improv image records.
 - **S3** holds binary assets only: fullframe products, canonical ROI products
-  (a padded `avg10` crop around each ROI), and `roi_staging/`.
+  (a margin crop around each ROI), and `roi_staging/`.
 
 ## Key ideas
 

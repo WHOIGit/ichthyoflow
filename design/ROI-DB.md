@@ -11,7 +11,7 @@ storage keys are summarized in `design/S3-STRUCTURE.md`.
 
 | Store | Holds | Authority for |
 |---|---|---|
-| SQL in the `ichthyolith-db` service (dev: SQLite; prod: Postgres), reached through `IchthyolithImprovClient` | sites, samples, slide sections, instruments, imaging configurations, datasets, **fullframe (`ffid`) registrations**, **`object_link`** exceptions | reference state; exceptional ROI-object links |
+| SQL in the `ichthyolith-db` service (dev: SQLite; prod: Postgres), reached through `IchthyolithImprovClient` | sites, samples, slide sections, instruments, imaging configurations, registered model files, **fullframe (`ffid`) registrations**, **`object_link`** exceptions | reference state; exceptional ROI-object links |
 | ichthyoflow's own SQL | ingest and other operations, Label Studio dispatch/import ledger | operational state only |
 | Improv columnar store, behind the `ichthyolith-db` service (dev: DuckDB + Parquet on the service's disk, not on S3; prod: VAST Tables) | image records (fullframes, ROIs as child images), the append-only **`provenance`** log (one `kind` per record type), one **index table per kind**, and the `mask_geometry` content table (written through its own route; each RLE stored once) | ROI, mask, feature, and morphotype history |
 | S3 | fullframes, canonical ROI products, and the `roi_staging/` cache | image data only (no catalogue tables), addressed by ids, `roi_coords`, and `mask_hash` |
@@ -27,16 +27,17 @@ Scientific records follow Improv's batch-producer model
 
 - **`images`**: one Improv image record per fullframe, and one per ROI as a
   child image (`parent_image_id` = `ffid`, `roi_index` = ROI number). ROI
-  boxes are not kept on the image record; they live in `roi_state`. Drafts
-  (unvalidated boxes) get no ROI image record until they are numbered; their
-  `roi_state` and `mask_state` envelopes use the draft id, and numbering
-  re-appends the validated state under the `roiid` with the draft as parent.
+  boxes are not kept on the image record; they live in `roi_state`. A draft is
+  an ROI without a set id: it has an image record under its draft id (no
+  `roi_index`), its `roi_state` and `mask_state` envelopes use the draft id,
+  and numbering registers the `roiid` image record and re-appends the
+  validated state under it with the draft as parent.
 - **`provenance`**: one append-only envelope per scientific record. It is the
   authoritative record of its revision.
 
   | Envelope field | ichthyoflow value |
   |---|---|
-  | `image_id` | the `roiid` the record concerns, or `{ffid}__draft_{roi_coords}` for an unvalidated draft |
+  | `image_id` | the `roiid` the record concerns, or `{ffid}__draft_{roi_coords}` for a draft |
   | `kind` | record type: `roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`, `morphotype_denticle`, `canonical_publication` |
   | `source` | `producer_id` (model id, reviewer, or `system`) |
   | `timestamp` | `recorded_at`, the event time, fixed before the first write attempt |
@@ -48,7 +49,8 @@ Scientific records follow Improv's batch-producer model
   envelope: the kind's queryable columns (below), the common columns, and
   the envelope's `data_hash`, which leads back to the payload.
 
-Writers append the envelope and the index row together; nothing is updated
+The service appends the envelope and its index row together, stamping the
+service-allocated mark; nothing is updated
 in place. Readers deduplicate envelopes on (`image_id`, `kind`, `source`,
 `data_hash`) and index rows on their full tuple, so a retry that resends
 byte-identical data collapses to one record. That is why `revision_id`,
@@ -96,12 +98,12 @@ rollback.
 
 Every record-type row references an `ffid` registered in SQL before any scientific
 product is written (`site → sample → ssid → ffid`). The registration binds the
-`ffid` to its `ssid` and acquisition context. Until the SQL store exists, the
-interim catalogues `ffids.csv` / `ffids-keila.csv` play this role:
+`ffid` to its `ssid` and acquisition context (instrument and imaging
+configuration). Until the service's registry is populated, the interim catalogues `ffids.csv` / `ffids-keila.csv` play this role:
 
 | Column | Notes |
 |---|---|
-| `ffid`, `ssid`, `site` | identity; `ffid` = `{ssid}_{zoom}` |
+| `ffid`, `ssid`, `site` | identity; `ffid` = `{ssid}[_fa{n}]_{zoom}` |
 | `sample`, `Nof` | slide-section parts of the `ssid` |
 | `site_type`, `site_number`, `internal_id`, `core_hole`, `core_type`, `core_section_half`, `core_topbottom_depth` | sample parts, separately filterable |
 | `slide_id`, `zoom` | acquisition metadata (not part of any id except `zoom`) |
@@ -214,8 +216,8 @@ Writer: the canonical publishing step (`publish_canonical`). Schema:
 |---|---|
 | `roiid` | ROI whose canonical products were written |
 | `roi_mark` | published ROI state |
-| `roi_mask_mark`, `mask_sha256` | published mask state, when mask products were published (both or neither) |
-| canonical crop `roi_coords`, padding rule | padded crop the canonical files cover (currently `avg10`) |
+| `roi_mask_mark`, `mask_sha256` | published mask state, when mask products were published or the crop is mask-based (both or neither) |
+| `margin`, `margin_mode`, resolved pixels, final crop box | the margin crop the canonical files cover (default box margin 0.21; `mask_area_fraction` only around a non-draft mask) |
 | product checksums | key and SHA-256 of every canonical file written (also set as S3 object metadata) |
 
 ## Open items

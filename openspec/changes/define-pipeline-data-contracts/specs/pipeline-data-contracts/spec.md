@@ -68,19 +68,29 @@ label.
 ### Requirement: Internal identifiers are formatted per-site serials
 The system SHALL format `internal_id` as an optional series prefix (an
 uppercase letter), the serial number zero-padded to three digits, and an
-optional suffix letter `A`-`E`. `L` and `M` are series prefixes; where a site
-has more than one internal-id series (told apart by slide id, or a site
-revisited later), each series SHALL receive its own prefix letter so the
-series stay distinct. Internal IDs of one number within one series that are
-told apart by a legacy suffix SHALL carry a suffix letter: a legacy `-n`
-becomes the nth letter, an unsuffixed one beside lettered ones becomes `A`,
-existing letters are kept, and a suffix with no sibling is dropped. An
-`internal_id` SHALL be unique within its site and series and MAY repeat
-across sites.
+optional suffix letter `A`-`E`. An `internal_id` SHALL be unique within its
+site and series and MAY repeat across sites.
 
 #### Scenario: Internal identifier variants are normalized
 - **WHEN** legacy internal identifiers `2` and `L1` are registered
 - **THEN** their `internal_id` values SHALL be `002` and `L001`
+
+#### Scenario: Malformed internal identifiers are rejected
+- **WHEN** an internal identifier `A1x`, `L1-2`, or `16-9` is registered
+- **THEN** registration SHALL fail
+
+#### Scenario: Internal identifiers repeat across sites
+- **WHEN** internal ID `002` is registered at both `DSDP-386` and `IODP-U1337`
+- **THEN** both registrations SHALL be accepted
+
+### Requirement: Internal-id series and legacy suffixes become letters
+`L` and `M` are series prefixes. Where a site has more than one internal-id
+series (told apart by slide id, or a site revisited later), each series SHALL
+receive its own prefix letter so the series stay distinct. Internal IDs of one
+number within one series that are told apart by a legacy suffix SHALL carry a
+suffix letter: a legacy `-n` becomes the nth letter, an unsuffixed one beside
+lettered ones becomes `A`, existing letters are kept, and a suffix with no
+sibling is dropped.
 
 #### Scenario: Legacy suffixes become letters
 - **WHEN** ODP-1209 DP-series internal identifiers `14`, `14B`, `14C`;
@@ -92,14 +102,6 @@ across sites.
 - **WHEN** ODP-1209 slide `CP07` internal ID `25` and slide `DP55` internal ID
   `25B` are registered
 - **THEN** their `internal_id` values SHALL be `C025` and `D025B`
-
-#### Scenario: Malformed internal identifiers are rejected
-- **WHEN** an internal identifier `A1x`, `L1-2`, or `16-9` is registered
-- **THEN** registration SHALL fail
-
-#### Scenario: Internal identifiers repeat across sites
-- **WHEN** internal ID `002` is registered at both `DSDP-386` and `IODP-U1337`
-- **THEN** both registrations SHALL be accepted
 
 ### Requirement: Image, ROI, and object identifiers extend the slide section
 The system SHALL form `ffid = {ssid}_{zoom}`, where `zoom` is `Z` followed by
@@ -136,49 +138,31 @@ per `ssid` across all zooms. The system SHALL form
 - **WHEN** a legacy FFID ends in `_z200x`, `_Z200x`, or `_Z200`
 - **THEN** the normalized `zoom` SHALL be `Z200`
 
-### Requirement: ROI numbers adopt historic AutoMorph object numbers
-When an ROI of a fullframe corresponds to a historic AutoMorph object of the
-same export image, the system SHALL use that AutoMorph object number as the
-ROI number `n` of its `roiid` and initial `objid`. This applies whether or not
-the object was coded in the gsheets; the gsheets refer to objects by their
-AutoMorph number (`..._objNNNNN_...`). ROI numbers MAY therefore have gaps.
-An ROI with no AutoMorph counterpart SHALL be numbered after the end of the
-fullframe's AutoMorph series, whose length is the full count of AutoMorph
-ROIs in the export's `rois_unlabeled/` folder (most AutoMorph ROIs are junk
-and are not in the gsheets), from the slide section's next free number in
-ROI reading order. Fullframes with no AutoMorph history SHALL number new ROIs
-the same way, which is from 1 for a new slide section.
+### Requirement: Imported ROI sets keep their numbers
+An import MAY submit an initial set of numbered ROIs for a fullframe, for
+example hand-verified ROIs that keep their historic AutoMorph object numbers.
+The catalogue SHALL accept those ROI numbers as given, gaps included. Matching
+ROIs to AutoMorph objects is the importing process's job and is out of scope
+here. Other new ROIs, and fullframes with no import, SHALL be numbered from
+the slide section's next free number in ROI reading order, which is 1 for a
+new slide section.
 
-Correspondence is decided by these rules, applied together:
-- overlap: the ROI's best-overlapping AutoMorph object, at IoU >= 0.5;
-- containment: the ROI lies entirely inside an AutoMorph object's raw box
-  and no other verified ROI lies inside that box;
-- single candidate: a gsheet-coded tooth or denticle object (Z1.1/Z1.2) with
-  no association, overlapped by exactly one verified ROI that has no
-  association, corresponds to that ROI.
-An ROI is resolved when its associations name exactly one object and no other
-ROI names that object. Where more than one AutoMorph object or gsheet entry competes
-for an ROI (overlapping objects, duplicate gsheet rows), the candidate with
-the more complete gsheet coding SHALL win. A correspondence still ambiguous
-after these rules SHALL block its FFID: the FFID is reported as blocked with
-the competing candidates and is not numbered until a person resolves it (a
-review workflow for this is future work). A reviewer MAY
-decide that one AutoMorph object spans several verified ROIs; those ROIs then
-keep their own numbers, and each ROI's `roi_state` record SHALL name the object
-in an `automorph_roi_association` column. A reviewer MAY also flag an
-AutoMorph object as a potentially missed ROI that still needs verifying. Until an FFID's
-correspondences are decided, its `roiid`s, `roi_chips` and
-`fullframe_annotated` products SHALL NOT be published.
+#### Scenario: Imported numbers are kept with their gaps
+- **WHEN** an import submits ROIs numbered 3, 17 and 290 for one FFID
+- **THEN** their `roiid`s SHALL end in `__roi00003`, `__roi00017` and
+  `__roi00290`
 
-#### Scenario: Gsheet-coded AutoMorph object keeps its number
-- **WHEN** a hand-verified ROI on an FFID corresponds to AutoMorph object 290
-  of its export, coded in a gsheet as `..._obj00290_plane000.tif`
-- **THEN** its `roiid` SHALL end in `__roi00290`
+### Requirement: A token ROI can reserve an AutoMorph series
+To reserve the numbers of a fullframe's AutoMorph series, an import MAY
+include a token ROI carrying the series' last number, followed at once by a
+`deleted` state with no box. The token SHALL count as an assigned ROI number
+but SHALL be excluded from current-state queries and from materialization.
 
-#### Scenario: New ROI is numbered after the AutoMorph series
-- **WHEN** an FFID's export has 1178 AutoMorph ROIs and a hand-drawn ROI has
-  no AutoMorph counterpart
-- **THEN** it SHALL be numbered 1179 or higher
+#### Scenario: Numbering continues after the token
+- **WHEN** an import includes token ROI 1178 followed by its `deleted` state,
+  and a hand-drawn ROI is validated later on that slide section
+- **THEN** the token SHALL NOT be returned as a current ROI or materialized
+- **AND** the new ROI SHALL be numbered 1179
 
 ### Requirement: New ROI numbers follow sweep-line reading order
 The system SHALL number a batch of newly validated ROIs of one fullframe consecutively
@@ -205,17 +189,26 @@ boxes SHALL be rejected.
 - **WHEN** box A (90, 0, 10) ends at row 10 and box B (0, 10, 10) starts there
 - **THEN** A SHALL be numbered before B
 
-### Requirement: Unvalidated ROIs are drafts
-An ROI box no person has validated SHALL be a draft: it SHALL have no ROI
-number, `roiid`, or `objid`, and SHALL be identified as
-`{ffid}__draft_{roi_coords}` of its box. Drafts SHALL be numbered only when
-validated, by a review import or by force-validation (a person accepting an
-FFID's current drafts as they are), as one batch per FFID. An FFID's current
-drafts are the unmatched boxes of its latest detection.
+### Requirement: ROIs start as drafts
+A new ROI box SHALL be a draft until a person validates it, unless it takes a
+matched object's number (see "Reimaged ROIs adopt matched object numbers"). A
+draft is an ROI without a set id: it has no ROI number, `roiid`, or `objid`,
+and is identified as `{ffid}__draft_{roi_coords}`, which is also the id of its
+image record. An FFID's current drafts are the unmatched boxes of its latest
+detection.
 
 #### Scenario: Detection on a new fullframe produces drafts
 - **WHEN** detection finds 5 boxes on an FFID with no validated ROIs
 - **THEN** it SHALL append 5 draft ROI states and assign no ROI numbers
+
+#### Scenario: A later detection supersedes earlier drafts
+- **WHEN** detection runs again on an FFID that still has drafts
+- **THEN** the new run's unmatched boxes SHALL be the FFID's current drafts
+
+### Requirement: Drafts are numbered when validated
+Drafts SHALL be numbered only when validated, by a review import or by
+force-validation (a person accepting an FFID's current drafts as they are), as
+one batch per FFID.
 
 #### Scenario: Deleted detections leave no number gaps
 - **WHEN** a reviewer deletes 2 of those 5 drafts and adds 1 box
@@ -224,10 +217,6 @@ drafts are the unmatched boxes of its latest detection.
 #### Scenario: Force-validation numbers drafts as they are
 - **WHEN** a person force-validates an FFID with 3 current drafts
 - **THEN** the 3 boxes SHALL be numbered as one batch, unchanged
-
-#### Scenario: A later detection supersedes earlier drafts
-- **WHEN** detection runs again on an FFID whose drafts are unvalidated
-- **THEN** the new run's unmatched boxes SHALL be the FFID's current drafts
 
 ### Requirement: Detection keeps validated ROIs and drafts only new boxes
 When detection runs on an FFID with validated ROIs, a box matching exactly one
@@ -246,8 +235,9 @@ ambiguous matches, SHALL become a draft. Only drafts need validation.
 - **THEN** it SHALL become a draft and SHALL NOT be appended to either ROI
 
 ### Requirement: Validation carries draft states to the roiid
-When a draft is numbered, the system SHALL append its validated ROI state
-under the new `roiid` with the draft state as parent, and SHALL append the
+When a draft is numbered, the system SHALL register the `roiid`'s image record
+and append its validated ROI state under the new `roiid` with the draft state
+as parent, and SHALL append the
 draft's current mask state under the `roiid` with the same `mask_sha256`.
 
 #### Scenario: A draft's mask survives numbering
@@ -256,12 +246,11 @@ draft's current mask state under the `roiid` with the same `mask_sha256`.
 - **AND** no new `mask_geometry` row SHALL be appended
 
 ### Requirement: ROI numbers are never reused
-A slide section's next free ROI number SHALL be one more than the highest
-of: any ROI number ever assigned on any of its FFIDs, any `objid` number ever
-assigned in it, and the AutoMorph series length of any of its FFIDs (0 when
-none). An assigned ROI number SHALL NOT change and SHALL NOT be reused, even
-after the ROI is deleted or split; ROIs created later, including the products
-of a split, SHALL be numbered as a new batch.
+A slide section's next free ROI number SHALL be one more than the highest ROI
+number or `objid` number ever assigned in it, including deleted ROIs and
+import tokens. An assigned ROI number SHALL NOT change and SHALL NOT be
+reused, even after the ROI is deleted or split; ROIs created later, including
+the products of a split, SHALL be numbered as a new batch.
 
 #### Scenario: Later ROIs continue after the highest assigned number
 - **WHEN** a fullframe's ROIs were numbered 1 to 12, ROI 12 was deleted, and
@@ -270,8 +259,19 @@ of a split, SHALL be numbered as a new batch.
 
 #### Scenario: Numbers are unique across a slide section's FFIDs
 - **WHEN** a slide section's `Z200` FFID has ROI numbers up to 1240 and its
-  `Z100` FFID has an AutoMorph series of 900
+  `Z100` FFID has an import token numbered 900
 - **THEN** the next new ROI on either FFID SHALL be numbered 1241
+
+
+### Requirement: ichthyoflow computes ROI numbers
+ichthyoflow SHALL compute the next free number itself. One operator is
+expected to number a slide section at a time; numbering is not guarded
+against concurrent runs.
+
+#### Scenario: A validation batch reads the current highest number
+- **WHEN** a review import validates drafts on a slide section whose highest
+  assigned number is 40
+- **THEN** ichthyoflow SHALL number the batch from 41
 
 ### Requirement: Reimaged ROIs adopt matched object numbers
 When an FFID is added to a slide section that already has objects, each of
@@ -420,11 +420,10 @@ append-only too.
 
 ### Requirement: Scientific records are Improv provenance envelopes
 The system SHALL write each scientific record as an append-only Improv
-provenance envelope: `kind` = record type, `image_id` = `roiid`, `source` =
-producer id, `timestamp` = event time (`recorded_at`), and `data` = the full
-typed payload with its configuration and checksums. The envelope SHALL be the
-authoritative record of its revision. Every ROI SHALL be an Improv image
-record whose `parent_image_id` is its `ffid` and `roi_index` its ROI number.
+provenance envelope: `kind` = record type, `image_id` = the ROI's id (`roiid`,
+or the draft id), `source` = producer id, `timestamp` = event time
+(`recorded_at`), and `data` = the full typed payload with its configuration
+and checksums. The envelope SHALL be the authoritative record of its revision.
 
 #### Scenario: ROI state is an envelope on the ROI image
 - **WHEN** an inferred `roi_state` is committed for `roi00007`
@@ -433,26 +432,42 @@ record whose `parent_image_id` is its `ffid` and `roi_index` its ROI number.
 - **AND** the ROI SHALL have an image record whose `parent_image_id` is its
   `ffid`
 
+
+### Requirement: Every ROI has an image record
+Every ROI, drafts included, SHALL be an Improv image record whose
+`parent_image_id` is its `ffid`. A numbered ROI's `roi_index` SHALL be its ROI
+number; a draft's image record has no `roi_index`.
+
+#### Scenario: A draft has an image record
+- **WHEN** detection appends a draft ROI state
+- **THEN** an image record with the draft id and the FFID as parent SHALL exist
 ### Requirement: Envelopes are deterministic so retries deduplicate
-A writer SHALL fix every payload field, including `revision_id` and
-`recorded_at`, before the first write attempt, so that a retried write resends
-byte-identical `data`. Readers SHALL deduplicate envelopes on Improv's
+A writer SHALL fix every payload field except the mark, including
+`revision_id` and `recorded_at`, before the first write attempt. The service
+SHALL allocate the mark for that `revision_id`, so a retried write receives
+the same mark and resends byte-identical `data`. Readers SHALL deduplicate envelopes on Improv's
 identity (`image_id`, `kind`, `source`, `data_hash`) and index rows on their
 full column tuple.
 
 #### Scenario: Retried commit does not duplicate a revision
-- **WHEN** a commit task appends an `roi_state` envelope and its index row,
-  fails afterwards, and is retried by the orchestrator
+- **WHEN** a commit task writes an `roi_state`, fails afterwards, and is
+  retried by the orchestrator
 - **THEN** a reader SHALL see exactly one envelope and one index row for that
   revision
 
 ### Requirement: Each record kind has an index table
-The system SHALL maintain one append-only index table per record kind
-(`roi_state`, `mask_state`, `mask_features`, `morphotype_tooth`,
-`morphotype_denticle`, `canonical_publication`), each named after its kind
-and owned by an Improv provenance plugin. Each index row SHALL be a
-deterministic projection of one envelope carrying the kind's queryable
-fields, the common columns, and the envelope's `data_hash`.
+The `ichthyolith-db` service SHALL maintain one append-only index table per
+indexed record kind, named after its kind and owned by one of its Improv
+provenance plugins. Each index row SHALL be a deterministic projection of one
+envelope carrying the kind's queryable fields, the common columns, and the
+envelope's `data_hash`. ichthyoflow SHALL never write index rows.
+
+#### Scenario: Indexed kinds now and later
+- **WHEN** the catalogue is provisioned
+- **THEN** `roi_state`, `mask_state` and `canonical_publication` SHALL have
+  index tables, while `mask_features`, `morphotype_tooth` and
+  `morphotype_denticle` envelopes are stored without one until their flows are
+  built
 
 #### Scenario: Records of one type are read from one index table
 - **WHEN** a reader requests every mask state of one `ffid`
@@ -514,6 +529,24 @@ The `fullframe_zarr/` prefix is reserved and not defined by this change.
   begins with the `ffid`
 - **AND** the staged chip key SHALL have the `ffid` as the directory after
   `roi_staging/v{renderer_version}/{site}/`
+
+### Requirement: Object writes never rely on conditional PUT
+VAST S3 does not support `If-None-Match`, so the system SHALL NOT use
+conditional PUTs. Before writing an immutable key, a writer SHALL HEAD it and
+compare its `x-amz-meta-sha256`: a missing key is written, the same SHA-256 is
+a no-op, and a different SHA-256 is a conflict that overwrites nothing. A lost
+race on a content- or recipe-addressed key SHALL be harmless because both
+writers write identical bytes.
+
+#### Scenario: Rewriting the same content is a no-op
+- **WHEN** a retried task writes a mask PNG whose key already holds an object
+  with the same `x-amz-meta-sha256`
+- **THEN** the writer SHALL skip the PUT and report success
+
+#### Scenario: Different content under an immutable key is a conflict
+- **WHEN** a writer finds an existing object with a different
+  `x-amz-meta-sha256` under an immutable key
+- **THEN** it SHALL raise a conflict and SHALL NOT overwrite the object
 
 ### Requirement: Fullframe keys are flat beneath the site
 The system SHALL store fullframe products directly beneath
@@ -673,26 +706,37 @@ segments.
   `roi_chips/TN449-3GC/TN449-3GC__104-106cm__N1of1/TN449-3GC__104-106cm__N1of1_Z200__roi00001.chip.png`
 - **AND** its `objid` SHALL be resolved from the catalogue
 
-### Requirement: Canonical ROI products use a padded crop
-Canonical ROI products SHALL cover the ROI's canonical crop: its box grown by
-margin 0.21 in mode `box_area_fraction`, which equals `q = (0.1 * w + 0.1 * h) / 4`
-pixels per side, then clipped to the fullframe. The catalogue SHALL keep the
-tight box; the padding SHALL be a canonical rendering rule, identified as
-`avg10`. Pixel-reading tasks other than segmentation SHALL read the unpadded box.
+### Requirement: Canonical ROI products use a margin crop
+Canonical ROI products SHALL cover the ROI's canonical crop: its box or mask
+grown by a margin, then clipped to the fullframe. The default SHALL be margin
+0.21 in mode `box_area_fraction` (`q = (0.1 * w + 0.1 * h) / 4` per side).
+When the ROI has a non-draft mask state, the crop MAY instead use mode
+`mask_area_fraction`: the bounding box of the mask grown by the margin. The
+catalogue SHALL keep the tight box; pixel-reading tasks other than
+segmentation SHALL read the unpadded box.
 
-#### Scenario: avg10 is the margin rule at 0.21
+#### Scenario: The default margin grows width and height by 10% on average
 - **WHEN** a box is grown by margin 0.21 in mode `box_area_fraction`
 - **THEN** its per-side padding SHALL equal `(0.1 * w + 0.1 * h) / 4` before
-  rounding, so its width and height grow by 10% on average
+  rounding
 
-#### Scenario: Padding averages ten percent of width and height
+#### Scenario: Default padding of a box
 - **WHEN** an ROI's box is `(100, 60, 200, 120)`, so `w` is 100 and `h` is 60
-- **THEN** `q` SHALL be 4 and its canonical crop SHALL be `(96, 56, 204, 124)`,
-  10% wider and taller on average than the box
+- **THEN** `q` SHALL be 4 and its canonical crop SHALL be `(96, 56, 204, 124)`
 
 #### Scenario: Padding is clipped at the fullframe edge
 - **WHEN** an ROI's box is `(2, 10, 102, 70)`
 - **THEN** its canonical crop SHALL be `(0, 6, 106, 74)`
+
+#### Scenario: A mask-based canonical crop
+- **WHEN** an ROI has a validated mask state and its canonical products are
+  published with mode `mask_area_fraction`
+- **THEN** the canonical crop SHALL be the bounding box of that mask grown by
+  the margin and clipped to the fullframe
+
+#### Scenario: A draft mask is not used for the canonical crop
+- **WHEN** an ROI's only mask state is a draft
+- **THEN** its canonical crop SHALL use mode `box_area_fraction`
 
 #### Scenario: Inference reads the tight box
 - **WHEN** a morphotype target is materialized for an ROI with box
@@ -743,21 +787,22 @@ store the final box. Readers SHALL use the stored values, never recompute them.
   keep their full padding
 
 ### Requirement: Canonical ROI heightmaps are three-decimal CSV
-The system SHALL write canonical ROI heightmap products
-(`{roiid}.heightmap.csv` and `{roiid}.heightmap_masked.csv`) as plain-text CSV
-in the same form as the instrument height export: one line per pixel row,
-one comma-separated value per pixel column, no header, every value formatted
-to exactly three decimal places. Each CSV SHALL cover the ROI's canonical
-crop of the fullframe heightmap. `{roiid}.heightmap.csv` SHALL carry the heightmap
-values unchanged, including `-1.000` for pixels without data.
-`{roiid}.heightmap_masked.csv` SHALL carry the same values inside the mask
-and `0.000` for every pixel outside the mask.
+The system SHALL write canonical ROI heightmap products as plain-text CSV in
+the same form as the instrument height export: one line per pixel row, one
+comma-separated value per pixel column, no header, every value formatted to
+exactly three decimal places. Each CSV SHALL cover the ROI's canonical crop of
+the fullframe heightmap.
 
 #### Scenario: ROI heightmap preserves source precision
 - **WHEN** a fullframe heightmap pixel inside an ROI holds the float32 nearest
   to `412.357`
 - **THEN** the matching value in `{roiid}.heightmap.csv` SHALL be written as
   `412.357`
+
+### Requirement: Masked ROI heightmaps zero the background
+`{roiid}.heightmap.csv` SHALL carry the heightmap values unchanged, including
+`-1.000` for pixels without data. `{roiid}.heightmap_masked.csv` SHALL carry
+the same values inside the mask and `0.000` for every pixel outside it.
 
 #### Scenario: Masked ROI heightmap zeroes the background
 - **WHEN** a pixel lies inside the ROI bounding box but outside its mask
@@ -879,8 +924,9 @@ workflow reads them.
 ### Requirement: Canonical publication is a catalogue record
 When canonical ROI products are written, the system SHALL append a
 `canonical_publication` record naming the `roiid`, the published `roi_mark`,
-and, when mask products are published, the `roi_mask_mark` and
-`mask_sha256`, plus the canonical crop's `roi_coords` and padding rule. The
+and, when mask products are published or the crop is mask-based, the
+`roi_mask_mark` and `mask_sha256`, plus the canonical crop's `margin`,
+`margin_mode`, resolved pixels and final crop box. The
 record SHALL list the key and SHA-256 of every canonical file it wrote, and each canonical S3 object SHALL carry its SHA-256 as object
 metadata.
 

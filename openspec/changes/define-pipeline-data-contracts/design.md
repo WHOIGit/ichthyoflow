@@ -188,8 +188,10 @@ Fullframes are Improv image records, and every ROI is a child image record
 Each kind has an Improv provenance plugin whose index table, named after the
 kind, holds a deterministic projection of the envelope: the queryable
 fields, the common identity, revision, and provenance columns, and the
-envelope's `data_hash`. Writers dual-write envelope and index row, as Improv
-batch producers do. Queries and current-state resolution read index tables;
+envelope's `data_hash`. The service writes the envelope and its index row
+in one request; clients send only the record. `roi_state`, `mask_state` and
+`canonical_publication` are indexed first; features and morphotypes get index
+tables when their flows are built. Queries and current-state resolution read index tables;
 full payloads are fetched by `roiid`, kind, and `data_hash`.
 
 Idempotency follows Improv: writes only append, and readers deduplicate
@@ -226,8 +228,9 @@ an Improv service, packaged with the ichthyolith plugins and a client in the
 `ichthyolith-db` repo, and it is the only writer of the columnar store.
 Flows and workers write envelopes over HTTP through `IchthyolithImprovClient`,
 an `ImprovClient` subclass that adds the provenance, geometry, registry, and
-plugin-index routes the bundled client lacks. The client fixes each state's
-`revision_id` before writing; the service allocates the mark keyed by it, so
+plugin-index routes the bundled client lacks. The client fixes every field of a state except its mark, including
+`revision_id`, before writing; the service allocates the mark keyed by
+`revision_id` and stamps it into the record, so
 a retry gets the same mark back and concurrent writers cannot collide. Development runs the service on SQLite and Parquet on
 the service's local disk, so the Parquet store still stays off S3; production
 uses VAST Tables and Postgres. Persisted-record schemas and the shared
@@ -293,13 +296,14 @@ may come later.
 
 ### Models and inference parameters are content-identified
 
-Model files live under `s3://paleofishes/ichthyolith_models/` with no naming
+Model files live under `s3://paleofishes/models/` with no naming
 convention yet, so a model is identified by file name plus content hash
-(SHA-256 of a file, or sati's `model_hash` v2 tree hash for directory
-exports). `inference_parameter_hash` hashes the RFC 8785 canonical JSON of the
+(SHA-256 of a single model file; directory exports are not supported). `inference_parameter_hash` hashes the RFC 8785 canonical JSON of the
 fully resolved configuration: defaults filled in so omitted and explicit
 defaults agree, sorted keys so order cannot matter, and a hash-format
-version. Tool versions, models, and input images are excluded: tool versions
+version. ichthyoflow computes it for every producer from the options the
+producer reports as applied; sam2plus and sati do not hash. Tool versions,
+models, and input images are excluded: tool versions
 go in provenance, and a recipe identity hashes model references, parameter
 hash, and tool versions together where one identity is needed. So "did the
 settings change?" is answerable on its own. Masks are reproducible only on
@@ -308,13 +312,15 @@ take its meaning from a number's type; options state their mode explicitly.
 
 ### Margins share one meaning across masks and boxes
 
-`margin` with `margin_mode` replaces sam2plus's `dilate`, whose float meant a
+`margin` with `margin_mode` replaces the Label Studio backend's `dilate`, whose float meant a
 radius fraction and whose integer meant pixels. In both fraction modes the
 margin is the fractional growth in area, on every side: masks grow by
 `sqrt(A / pi) * (sqrt(1 + f) - 1)`, boxes by `((w + h) / 2) * (sqrt(1 + f) - 1) / 2`
 per side. The two agree exactly on a disc, so one value means roughly the same
-in either mode, and box mode needs no mask. The canonical `avg10` padding is
-margin 0.21 in box mode, the same pixels as before. Resolved pixels and boxes
+in either mode, and box mode needs no mask. The canonical crop
+defaults to margin 0.21 in box mode, the same pixels as the earlier `avg10`
+rule; when an ROI has a non-draft mask, it may instead be cut around the mask
+in `mask_area_fraction` mode. Resolved pixels and boxes
 are stored because float rounding at a half could differ between
 implementations.
 
@@ -367,7 +373,7 @@ from inference.
   the extra objects as SQL `additional_object` links and have each mask and
   morphotype record name its `objid`.
 - [Human review is delayed or unavailable] → Persist inference revisions
-  immediately and allow downstream policies to distinguish unverified from
+  immediately and allow downstream policies to distinguish drafts from
   validated outputs.
 - [Taxonomy references evolve] → Version generated taxonomy modules and store
   taxonomy version on every morphology revision.
