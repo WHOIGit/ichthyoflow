@@ -1,45 +1,103 @@
-"""Box encodings and crop rules shared by catalogue, staging, and publication."""
+"""Box encodings and margin crop rules shared by catalogue, staging, and publication."""
 
 from __future__ import annotations
 
-import re
+import math
+from decimal import Decimal, ROUND_HALF_UP
 
-from ichthyoflow.schemas.catalogue import BoundingBox
+from ichthyolith_db.ids import BoundingBox, decode_roi_coords, encode_roi_coords
+from ichthyolith_db.records import MarginMode, ResolvedMargin
 
-_MAX_COORD = 0xFFFF
-_ROI_COORDS = re.compile(r"^[0-9a-f]{16}$")
+__all__ = [
+    "BoundingBox",
+    "MarginMode",
+    "ResolvedMargin",
+    "canonical_crop_avg10",
+    "decode_roi_coords",
+    "encode_roi_coords",
+    "resolve_margin_crop",
+    "resolve_margin_pixels",
+]
 
 
-def encode_roi_coords(box: BoundingBox) -> str:
-    """``(x1, y1, x2, y2)`` as four zero-padded 4-digit lowercase hex values."""
-    values = (box.x1, box.y1, box.x2, box.y2)
-    if max(values) > _MAX_COORD:
-        raise ValueError(f"coordinate exceeds {_MAX_COORD:#x}: {values}")
-    return "".join(f"{v:04x}" for v in values)
+def resolve_margin_pixels(
+    margin: int | float,
+    margin_mode: MarginMode | str,
+    *,
+    box: BoundingBox | None = None,
+    mbox: BoundingBox | None = None,
+) -> int:
+    """Resolve ``(margin, margin_mode)`` to whole pixels per side (halves rounded up).
+
+    - ``pixels``: whole non-negative integer; fractional floats are rejected.
+    - ``box_hwavg_fraction``: ``q = round_half_up(f * (w + h) / 4)`` using ``box``.
+    - ``mask_hwavg_fraction``: ``q = round_half_up(f * (w_m + h_m) / 4)`` using ``mbox``.
+    """
+    if isinstance(margin, bool) or not isinstance(margin, (int, float)):
+        raise ValueError(f"margin must be a finite number, got {type(margin).__name__}")
+    if not math.isfinite(margin) or margin < 0:
+        raise ValueError(f"margin must be finite and >= 0, got {margin!r}")
+
+    mode = MarginMode(margin_mode)
+    if mode is MarginMode.PIXELS:
+        if float(margin) != int(margin):
+            raise ValueError(f"pixels margin_mode requires a whole-number margin, got {margin!r}")
+        return int(margin)
+
+    ref_box = box if mode is MarginMode.BOX_HWAVG_FRACTION else mbox
+    if ref_box is None:
+        needed = "box" if mode is MarginMode.BOX_HWAVG_FRACTION else "mbox"
+        raise ValueError(f"{mode.value} margin_mode requires {needed}")
+
+    exact = Decimal(str(margin)) * Decimal(ref_box.width + ref_box.height) / Decimal(4)
+    return int(exact.quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def decode_roi_coords(coords: str) -> BoundingBox:
-    """Inverse of :func:`encode_roi_coords`; rejects malformed or zero-area values."""
-    if not _ROI_COORDS.match(coords):
-        raise ValueError(f"roi_coords must be 16 lowercase hex digits: {coords!r}")
-    x1, y1, x2, y2 = (int(coords[i : i + 4], 16) for i in range(0, 16, 4))
-    return BoundingBox(x1=x1, y1=y1, x2=x2, y2=y2)  # validates positive extent
+def resolve_margin_crop(
+    box: BoundingBox,
+    frame_width: int,
+    frame_height: int,
+    *,
+    margin: int | float = 0.1,
+    margin_mode: MarginMode | str = MarginMode.BOX_HWAVG_FRACTION,
+    mbox: BoundingBox | None = None,
+) -> tuple[BoundingBox, ResolvedMargin]:
+    """Grow an ROI box (or verified mask ``mbox``) by a margin and clip to the fullframe.
+
+    Returns ``(final_crop_box, resolved_margin)`` where ``resolved_margin`` records the
+    actual per-side pixel padding applied after clipping to ``[0, frame_width] x [0, frame_height]``.
+    """
+    if frame_width <= 0 or frame_height <= 0:
+        raise ValueError(f"frame dimensions must be positive, got {frame_width}x{frame_height}")
+    mode = MarginMode(margin_mode)
+    base = mbox if mode is MarginMode.MASK_HWAVG_FRACTION else box
+    if base is None:
+        raise ValueError("mask_hwavg_fraction requires mbox")
+    if base.x2 > frame_width or base.y2 > frame_height:
+        raise ValueError(f"box {base} lies outside a {frame_width}x{frame_height} fullframe")
+
+    q = resolve_margin_pixels(margin, mode, box=box, mbox=mbox)
+    x1 = max(0, base.x1 - q)
+    y1 = max(0, base.y1 - q)
+    x2 = min(frame_width, base.x2 + q)
+    y2 = min(frame_height, base.y2 + q)
+    crop = BoundingBox(x1=x1, y1=y1, x2=x2, y2=y2)
+    resolved = ResolvedMargin(
+        top=base.y1 - y1,
+        right=x2 - base.x2,
+        bottom=y2 - base.y2,
+        left=base.x1 - x1,
+    )
+    return crop, resolved
 
 
 def canonical_crop_avg10(box: BoundingBox, frame_width: int, frame_height: int) -> BoundingBox:
-    """The ``avg10`` canonical crop: grow each side by ``q = (0.1w + 0.1h) / 4``.
-
-    ``q`` is rounded to the nearest pixel with halves up, then the crop is
-    clipped to the fullframe. ``q = (w + h) / 40``, so integer arithmetic
-    ``(w + h + 20) // 40`` gives round-half-up exactly, with no float error.
-    """
-    if box.x2 > frame_width or box.y2 > frame_height:
-        raise ValueError(f"box {box} lies outside a {frame_width}x{frame_height} fullframe")
-    w, h = box.x2 - box.x1, box.y2 - box.y1
-    q = (w + h + 20) // 40
-    return BoundingBox(
-        x1=max(0, box.x1 - q),
-        y1=max(0, box.y1 - q),
-        x2=min(frame_width, box.x2 + q),
-        y2=min(frame_height, box.y2 + q),
+    """Default canonical crop: ``margin=0.1``, ``margin_mode=box_hwavg_fraction``."""
+    crop, _ = resolve_margin_crop(
+        box,
+        frame_width,
+        frame_height,
+        margin=0.1,
+        margin_mode=MarginMode.BOX_HWAVG_FRACTION,
     )
+    return crop

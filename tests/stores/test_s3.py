@@ -174,3 +174,22 @@ def test_put_replaceable_file_overwrites(prefixed, tmp_path):
     f.write_bytes(b"v2")
     assert prefixed.put_replaceable_file("roi_chips/c.png", f).sha256 == sha(b"v2")
     assert prefixed.get("roi_chips/c.png") == b"v2"
+
+
+def test_list_keys_exists_delete_and_move_immutable(store):
+    store.put_immutable("inbox/a.tif", b"image-a")
+    store.put_immutable("inbox/b.tif", b"image-b")
+    assert store.exists("inbox/a.tif")
+    assert store.list_keys("inbox/") == ["inbox/a.tif", "inbox/b.tif"]
+
+    res = store.move_immutable("inbox/a.tif", "done/a.tif")
+    assert res.sha256 == sha(b"image-a")
+    assert not store.exists("inbox/a.tif")
+    assert store.get("done/a.tif") == b"image-a"
+
+    # Conflict at destination must leave inbox file untouched
+    store.put_immutable("done/b.tif", b"different-bytes")
+    with pytest.raises(ImmutableKeyConflict):
+        store.move_immutable("inbox/b.tif", "done/b.tif")
+    assert store.exists("inbox/b.tif")
+    assert store.get("done/b.tif") == b"different-bytes"

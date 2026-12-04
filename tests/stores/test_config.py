@@ -58,7 +58,11 @@ def test_from_s3cfg(tmp_path):
 def test_from_env():
     cfg = StoreConfig.from_env({"ICHTHYOFLOW_S3_BUCKET": "dev", "ICHTHYOFLOW_S3_ENDPOINT": "http://127.0.0.1:9000",
                                 "ICHTHYOFLOW_S3_ROOT_PREFIX": "ichthyolith_imagery"})
-    assert (cfg.bucket, cfg.endpoint_url, cfg.root_prefix) == ("dev", "http://127.0.0.1:9000", "ichthyolith_imagery/")
+    assert (cfg.bucket, cfg.endpoint_url, cfg.root_prefix, cfg.addressing_style) == (
+        "dev", "http://127.0.0.1:9000", "ichthyolith_imagery/", "path"
+    )
+    virtual = StoreConfig.from_env({"ICHTHYOFLOW_S3_BUCKET": "dev", "ICHTHYOFLOW_S3_PATH_STYLE": "false"})
+    assert virtual.addressing_style == "virtual"
 
 
 def test_store_builder_carries_prefix():

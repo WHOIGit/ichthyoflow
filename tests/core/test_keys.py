@@ -72,10 +72,20 @@ def test_mask_key_extends_the_staging_chip_directory():
     )
 
 
-def test_unmasked_heightmap_lives_in_the_mask_directory():
-    # S3-STRUCTURE.md places heightmap.npy beside heightmap_masked.npy under mask-{hash}/
-    key = keys.staging_product(SITE, ROIID, BOX, "heightmap", mask_sha256=MASK_SHA, renderer_version=1)
-    assert key.endswith("/265603c027d50508/mask-a1b2c3d4/heightmap.npy")
+def test_unmasked_heightmap_lives_beside_chip():
+    # pipeline-storage-contracts: unmasked heightmap.npy sits directly under {roi_coords}/ beside chip.png
+    key = keys.staging_product(SITE, ROIID, BOX, "heightmap", renderer_version=1)
+    assert key == (
+        "roi_staging/v1/TN449-3GC/TN449-3GC__104-106cm__N1of1_Z200/roi00001/"
+        "265603c027d50508/heightmap.npy"
+    )
+    with pytest.raises(ValueError):
+        keys.staging_product(SITE, ROIID, BOX, "heightmap", mask_sha256=MASK_SHA, renderer_version=1)
+
+
+def test_masked_heightmap_lives_in_the_mask_directory():
+    key = keys.staging_product(SITE, ROIID, BOX, "heightmap_masked", mask_sha256=MASK_SHA, renderer_version=1)
+    assert key.endswith("/265603c027d50508/mask-a1b2c3d4/heightmap_masked.npy")
 
 
 def test_mask_products_require_a_full_sha256():

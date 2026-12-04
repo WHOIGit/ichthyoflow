@@ -62,8 +62,12 @@ def write_labelstudio_webp(src: str | os.PathLike, dst: str | os.PathLike) -> tu
 
 
 def load_heightmap(src: str | os.PathLike) -> np.ndarray:
-    """Read a heightmap source: a Keyence `.npy`, or an `.npz` holding one array (`heightmap`)."""
-    loaded = np.load(src, allow_pickle=False)
+    """Read a heightmap source: a Keyence ``.csv``, ``.npy``, or an ``.npz`` holding one array (``heightmap``)."""
+    src_path = Path(src)
+    if src_path.suffix.lower() == ".csv":
+        arr = np.loadtxt(src_path, delimiter=",", dtype=np.float32, ndmin=2)
+        return np.ascontiguousarray(arr, dtype=np.float32)
+    loaded = np.load(src_path, allow_pickle=False)
     if isinstance(loaded, np.lib.npyio.NpzFile):
         with loaded:
             names = list(loaded.keys())

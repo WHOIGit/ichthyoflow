@@ -107,8 +107,19 @@ class StoreConfig(BaseModel):
     @classmethod
     def from_env(cls, environ: dict[str, str] | None = None) -> "StoreConfig":
         """ICHTHYOFLOW_S3_BUCKET (required), ICHTHYOFLOW_S3_ROOT_PREFIX, ICHTHYOFLOW_S3_ENDPOINT,
-        AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION."""
+        ICHTHYOFLOW_S3_PATH_STYLE (default true), AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY, AWS_REGION."""
         env = os.environ if environ is None else environ
+        path_style_raw = env.get("ICHTHYOFLOW_S3_PATH_STYLE", "true").strip().lower()
+        if path_style_raw in ("true", "1", "yes", "path"):
+            addressing: Literal["path", "virtual", "auto"] = "path"
+        elif path_style_raw in ("false", "0", "no", "virtual"):
+            addressing = "virtual"
+        elif path_style_raw == "auto":
+            addressing = "auto"
+        else:
+            raise ValueError(
+                f"invalid ICHTHYOFLOW_S3_PATH_STYLE={path_style_raw!r}; expected true/false/auto"
+            )
         return cls(
             bucket=env["ICHTHYOFLOW_S3_BUCKET"],
             root_prefix=_as_dir(env.get("ICHTHYOFLOW_S3_ROOT_PREFIX", "")),
@@ -116,6 +127,7 @@ class StoreConfig(BaseModel):
             access_key=env.get("AWS_ACCESS_KEY_ID") or None,
             secret_key=env.get("AWS_SECRET_ACCESS_KEY") or None,
             region=env.get("AWS_REGION", "us-east-1"),
+            addressing_style=addressing,
         )
 
     # --- builders ----------------------------------------------------------------

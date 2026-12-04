@@ -55,6 +55,7 @@ def draft_box(draft: str) -> BoundingBox:
 
 # --- fullframe products: flat beneath {site}/ ---------------------------------
 
+
 def fullframe_fullres(site: str, ffid: str) -> str:
     return f"fullframe_fullres/{site}/{ffid}.png"
 
@@ -71,7 +72,7 @@ def fullframe_annotated(site: str, ffid: str) -> str:
     return f"fullframe_annotated/{site}/{ffid}.annotated.jpg"
 
 
-# --- canonical ROI products: flat beneath {site}/{ssid}/ ------------------------
+# --- canonical ROI products: flat beneath {site}/{ssid}/ ----------------------
 
 # product -> (prefix, file suffix)
 CANONICAL_PRODUCTS: dict[str, tuple[str, str]] = {
@@ -91,17 +92,18 @@ def canonical_roi_product(site: str, ssid: str, roiid: str, product: str) -> str
     return f"{prefix}/{site}/{ssid}/{roiid}.{suffix}"
 
 
-# --- staged ROI products: the rebuildable cache --------------------------------
+# --- staged ROI products: the rebuildable cache -------------------------------
 
-# product -> file name; products in _MASKED live beneath mask-{mask_hash}/
+# product -> file name; mask-dependent products live beneath mask-{mask_hash}/,
+# while unmasked chip.png and heightmap.npy live directly under {roi_coords}/.
 _STAGED_FILES = {
     "chip": "chip.png",
+    "heightmap": "heightmap.npy",
     "mask": "mask.png",
     "masked": "masked.png",
     "heightmap_masked": "heightmap_masked.npy",
-    "heightmap": "heightmap.npy",
 }
-_MASKED = {"mask", "masked", "heightmap_masked", "heightmap"}
+_MASKED = {"mask", "masked", "heightmap_masked"}
 
 
 def staging_crop_dir(site: str, roi: str, crop: BoundingBox, *, renderer_version: int = RENDERER_VERSION) -> str:

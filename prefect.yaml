@@ -1,0 +1,56 @@
+name: ichthyoflow
+prefect-version: 3.0.0
+
+# Worker images carry ichthyoflow installed in their venv; no runtime git pull step.
+build: null
+push: null
+pull: []
+
+deployments:
+  - name: prepare-inbox-ingest
+    entrypoint: ichthyoflow.flows.inbox:prepare_inbox_ingest
+    description: Scan ichthyoflow_inbox/ and propose one per-fullframe YAML ingest config.
+    work_pool:
+      name: cpu
+
+  - name: ingest-inbox
+    entrypoint: ichthyoflow.flows.inbox:ingest_inbox
+    description: Validate one inbox config, produce canonical fullframe products, register, and move raw files to done.
+    work_pool:
+      name: cpu
+
+  - name: ingest-fullframe
+    entrypoint: ichthyoflow.flows.ingest_fullframe:ingest_fullframe
+    description: Register one fullframe and produce canonical fullres PNG, Label Studio WebP, and heightmap NPZ.
+    work_pool:
+      name: cpu
+
+  - name: import-catalogue-rois
+    entrypoint: ichthyoflow.flows.import_rois:import_catalogue_rois
+    description: Import validated ROIs from an interim rois.csv, stage chips, and render fullframe_annotated.
+    work_pool:
+      name: cpu
+
+  - name: render-fullframe-annotated
+    entrypoint: ichthyoflow.flows.import_rois:render_fullframe_annotated
+    description: Regenerate fullframe_annotated JPEG from the current catalogue state.
+    work_pool:
+      name: cpu
+
+  - name: backfill-vast
+    entrypoint: ichthyoflow.flows.backfill_vast:backfill_vast
+    description: Backfill fullframes and interim ROIs from the VAST snapshot.
+    work_pool:
+      name: cpu
+
+  - name: detect-rois
+    entrypoint: ichthyoflow.flows.detect_rois:detect_rois
+    description: Run SATI ROI detection on one registered fullframe.
+    work_pool:
+      name: gpu-sati
+
+  - name: segment-rois
+    entrypoint: ichthyoflow.flows.segment_rois:segment_rois
+    description: Run SAM2Plus mask segmentation for one fullframe's ROIs.
+    work_pool:
+      name: gpu-sam2plus

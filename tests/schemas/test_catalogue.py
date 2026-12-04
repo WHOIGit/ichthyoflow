@@ -8,8 +8,12 @@ from ichthyoflow.schemas.catalogue import (
     CanonicalPublication,
     CatalogueAction,
     CatalogueIdentity,
+    MarginMode,
+    ModelRef,
     ProcessingProvenance,
     ProducerKind,
+    PublishedFile,
+    ResolvedMargin,
     RoiCatalogueRecord,
     S3ObjectRef,
 )
@@ -25,12 +29,16 @@ def identity() -> CatalogueIdentity:
     )
 
 
+def model_ref() -> ModelRef:
+    return ModelRef(name="detector_v1.pt", sha256="b" * 64)
+
+
 def provenance() -> ProcessingProvenance:
     return ProcessingProvenance(
         producer_kind=ProducerKind.INFERENCE,
         producer_id="detector",
         revision_id="detector_v1_abc123",
-        model_id="detector_v1",
+        model_ref=model_ref(),
         recorded_at=datetime(2026, 10, 7, tzinfo=UTC),
     )
 
@@ -96,16 +104,24 @@ def test_roi_record_holds_a_recipe_not_a_staging_key() -> None:
 
 
 def test_canonical_publication_pairs_mask_mark_and_geometry() -> None:
-    roi_only = CanonicalPublication(identity=identity(), roi_mark=2, provenance=provenance())
-    with_mask = CanonicalPublication(
+    base_kwargs = dict(
         identity=identity(),
         roi_mark=2,
+        margin=0.1,
+        margin_mode=MarginMode.BOX_HWAVG_FRACTION,
+        resolved_margin=ResolvedMargin(top=4, right=4, bottom=4, left=4),
+        crop_box=BoundingBox(x1=96, y1=56, x2=204, y2=124),
+        files={"chip": PublishedFile(key="roi_chips/whoi/s/r.chip.png", sha256="c" * 64)},
+        provenance=provenance(),
+    )
+    roi_only = CanonicalPublication(**base_kwargs)
+    with_mask = CanonicalPublication(
+        **base_kwargs,
         roi_mask_mark=1,
         mask_sha256="a" * 64,
-        provenance=provenance(),
     )
 
     assert roi_only.mask_sha256 is None
     assert with_mask.roi_mask_mark == 1
     with pytest.raises(ValidationError):
-        CanonicalPublication(identity=identity(), roi_mark=2, roi_mask_mark=1, provenance=provenance())
+        CanonicalPublication(**base_kwargs, roi_mask_mark=1)

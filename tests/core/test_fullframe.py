@@ -68,3 +68,13 @@ def test_npz_with_several_arrays_is_refused(tmp_path):
     np.savez(tmp_path / "src.npz", a=np.zeros((2, 2), np.float32), b=np.zeros((2, 2), np.float32))
     with pytest.raises(ValueError, match="one array"):
         write_heightmap_npz(tmp_path / "src.npz", tmp_path / "out.npz")
+
+
+def test_csv_heightmap_converts_to_float32_npz_preserving_no_data(tmp_path):
+    csv_path = tmp_path / "h.csv"
+    csv_path.write_text("-1.000,12.500,412.375\n0.000,-1.000,100.000\n")
+    assert write_heightmap_npz(csv_path, tmp_path / "out.heightmap.npz") == (3, 2)
+    with np.load(tmp_path / "out.heightmap.npz") as z:
+        arr = z["heightmap"]
+        assert arr.dtype == np.float32 and arr.shape == (2, 3)
+        assert float(arr[0, 0]) == -1.0 and float(arr[0, 2]) == pytest.approx(412.375)

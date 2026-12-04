@@ -74,8 +74,10 @@ class MaterializedProduct(BaseModel):
 
 
 class MaterializeResult(BaseModel):
-    """S3 references for every recipe in a ``MaterializeRequest``."""
+    """S3 references for materialized recipes in a ``MaterializeRequest``."""
 
     model_config = ConfigDict(frozen=True)
 
-    products: list[MaterializedProduct] = Field(min_length=1)
+    products: list[MaterializedProduct] = Field(default_factory=list)
+    skipped: list[StagingRecipe] = Field(default_factory=list)
+    """Recipes intentionally skipped (for example ROI heightmaps when the fullframe heightmap shape differs)."""

@@ -11,12 +11,14 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from .catalogue import (
     CatalogueIdentity,
     Checksum,
+    DraftIdentity,
     Identifier,
+    ModelRef,
     ProcessingProvenance,
+    RoiClass,
     RoiStateRef,
     S3ObjectRef,
 )
-from .ingestion import RoiClass
 
 
 class MorphotypeDomain(StrEnum):
@@ -29,8 +31,7 @@ class MorphotypeDomain(StrEnum):
 class MorphotypeTarget(BaseModel):
     """A masked or raw ROI-object association eligible for classification.
 
-    Inputs are catalogue recipes: the ROI state and, when masked, the mask
-    geometry.  Results record these, so they survive a staging wipe.
+    Drafts are rejected: morphotype inference runs only on numbered ROIs.
     """
 
     model_config = ConfigDict(frozen=True)
@@ -41,24 +42,22 @@ class MorphotypeTarget(BaseModel):
 
     @model_validator(mode="after")
     def validate_domain_class(self) -> "MorphotypeTarget":
+        if isinstance(self.roi.identity, DraftIdentity):
+            raise ValueError("draft ROIs cannot be classified for morphotype until numbered")
         if self.roi_class not in {RoiClass.TOOTH, RoiClass.DENTICLE}:
             raise ValueError("morphotype targets must be teeth or denticles")
         return self
 
 
 class MorphotypeClassificationRequest(BaseModel):
-    """Flow/task input for one object classification inference.
-
-    ``chip`` and ``masked`` are staged products returned by the
-    materialization step for ``target``.
-    """
+    """Flow/task input for one object classification inference."""
 
     model_config = ConfigDict(frozen=True)
 
     target: MorphotypeTarget
     chip: S3ObjectRef
     masked: S3ObjectRef | None = None
-    model_id: Identifier
+    model_ref: ModelRef
     taxonomy_version: Identifier
     inference_parameter_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
 
@@ -89,7 +88,7 @@ class MorphotypeInferenceResult(BaseModel):
     heads: dict[str, HeadPrediction] = Field(min_length=1)
     full_inference: dict[str, Any]
     embedding: list[float] = Field(min_length=1)
-    embedding_model_id: Identifier
+    embedding_model_ref: ModelRef
     embedding_dtype: str = Field(min_length=1)
     provenance: ProcessingProvenance
 

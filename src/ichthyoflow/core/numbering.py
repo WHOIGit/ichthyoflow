@@ -1,25 +1,35 @@
-"""ROI reading order and ROI-number assignment.
+"""ROI reading order, slide-section ROI-number assignment, and token-ROI reservation.
 
-Spec (pipeline-data-contracts): "ROI numbers adopt historic AutoMorph object
-numbers", "New ROI numbers follow sweep-line reading order", "ROI numbers are
-never reused". `reading_order` is ported from `order_localizations` in
-~/Projects/SIBERT/roi_numbering.py, using BoundingBox instead of x/y/h dicts.
-
-Deciding *which* ROI corresponds to which AutoMorph object or existing object
-(IoU, containment, chip placement, review) happens elsewhere; this module takes
-those decisions as `adopted` and numbers everything else.
+Spec (pipeline-data-contracts, task 1.3e):
+- Imported ROI sets keep their numbers, gaps included.
+- A slide section's next free number is one more than the highest ROI or object
+  number ever assigned in it (including deleted ROIs and import tokens).
+- A token ROI reserves an AutoMorph series via a ``created`` state followed at
+  once by a ``deleted`` state with ``bbox=None``.
+- New ROI batches are numbered consecutively in sweep-line reading order.
 """
 
 from __future__ import annotations
 
 from collections.abc import Collection, Iterable, Mapping, Sequence
 from dataclasses import dataclass
+from datetime import datetime
 
-from ichthyoflow.schemas.catalogue import BoundingBox
+from ichthyoflow.core.ids import obj_id, roi_id
+from ichthyoflow.schemas.catalogue import (
+    BoundingBox,
+    CatalogueAction,
+    CatalogueIdentity,
+    NumberingHistorySummary,
+    ProcessingProvenance,
+    ProducerKind,
+    RoiClass,
+    RoiStateRecord,
+)
 
 
 def reading_order(boxes: Sequence[BoundingBox]) -> list[int]:
-    """Return the indices of `boxes` in sweep-line reading order.
+    """Return the indices of ``boxes`` in sweep-line reading order.
 
     Boxes are swept by top edge. A box whose top lies above the current row
     band's bottom edge joins the band and extends it downward; otherwise it
@@ -45,14 +55,13 @@ def reading_order(boxes: Sequence[BoundingBox]) -> list[int]:
 
 @dataclass(frozen=True)
 class NumberingHistory:
-    """Everything a slide section has ever used, across all of its FFIDs.
+    """Every ROI and object number a slide section has ever used, across all its FFIDs.
 
-    Include deleted and split ROIs: numbers are never reused.
+    Include deleted ROIs, split ROIs, and import tokens: numbers are never reused.
     """
 
     roi_numbers: Iterable[int] = ()
     obj_numbers: Iterable[int] = ()
-    automorph_series_lengths: Iterable[int] = ()
 
     def __post_init__(self) -> None:
         # freeze iterables (ranges, generators) so next_free() is repeatable
@@ -61,14 +70,15 @@ class NumberingHistory:
             if any(v < 1 for v in values):
                 raise ValueError(f"{name} must be positive")
             object.__setattr__(self, name, values)
-        lengths = tuple(self.automorph_series_lengths)
-        if any(v < 0 for v in lengths):
-            raise ValueError("automorph_series_lengths must be >= 0")
-        object.__setattr__(self, "automorph_series_lengths", lengths)
+
+    @classmethod
+    def from_summary(cls, summary: NumberingHistorySummary) -> "NumberingHistory":
+        """Build a :class:`NumberingHistory` from the catalogue service summary."""
+        return cls(roi_numbers=summary.roi_numbers, obj_numbers=summary.obj_numbers)
 
     def next_free(self) -> int:
-        """One more than the highest ROI number, object number, or AutoMorph series length."""
-        return 1 + max((*self.roi_numbers, *self.obj_numbers, *self.automorph_series_lengths), default=0)
+        """One more than the highest ROI or object number ever assigned in the slide section."""
+        return 1 + max((*self.roi_numbers, *self.obj_numbers), default=0)
 
 
 def assign_roi_numbers(
@@ -78,13 +88,13 @@ def assign_roi_numbers(
     adopted: Mapping[int, int] | None = None,
     used_on_ffid: Collection[int] = (),
 ) -> list[int]:
-    """Number a batch of ROIs of one FFID; returns numbers aligned with `boxes`.
+    """Number a batch of ROIs of one FFID; returns numbers aligned with ``boxes``.
 
-    `adopted` maps a box index to a number it takes from a decided
-    correspondence (an AutoMorph object, or an existing object on reimaging).
-    Every other box gets a new number, consecutive from the slide section's
-    next free number in reading order. `used_on_ffid` holds the numbers this
-    FFID already has; an adopted number may not repeat one of them.
+    ``adopted`` maps a box index to a number it takes from a decided
+    correspondence (an existing object on reimaging). Every other box gets a
+    new number, consecutive from the slide section's next free number in
+    reading order. ``used_on_ffid`` holds the numbers this FFID already has;
+    an adopted number may not repeat one of them.
     """
     adopted = dict(adopted or {})
     for index, number in adopted.items():
@@ -104,8 +114,6 @@ def assign_roi_numbers(
     next_number = history.next_free()
     too_high = [n for n in adopted.values() if n >= next_number]
     if too_high:
-        # an adopted number must come from history (AutoMorph series, objects);
-        # one at or past next_free means the history passed in is incomplete
         raise ValueError(f"adopted numbers {sorted(too_high)} are not in the slide section's history")
 
     numbers: list[int] = [0] * len(boxes)
@@ -116,3 +124,61 @@ def assign_roi_numbers(
         numbers[i] = next_number
         next_number += 1
     return numbers
+
+
+def build_token_roi_records(
+    *,
+    site: str,
+    ssid: str,
+    ffid: str,
+    number: int,
+    revision_prefix: str,
+    producer_id: str,
+    recorded_at: datetime,
+    roi_class: RoiClass = RoiClass.OTHER,
+    bbox: BoundingBox | None = None,
+) -> tuple[RoiStateRecord, RoiStateRecord]:
+    """Build the ``(created, deleted)`` record pair for a numbering-reservation token ROI.
+
+    Writing both records through ``IchthyolithImprovClient.write_roi_states`` reserves
+    ``number`` in the slide section's numbering history while excluding the token from
+    ``current_roi_states`` and downstream materialization.
+    """
+    if number < 1:
+        raise ValueError(f"token ROI number must be >= 1, got {number}")
+    identity = CatalogueIdentity(
+        site=site,
+        ssid=ssid,
+        ffid=ffid,
+        roiid=roi_id(ffid, number),
+        objid=obj_id(ssid, number),
+    )
+    created_rev = f"{revision_prefix}-token-{number:05d}-created"
+    deleted_rev = f"{revision_prefix}-token-{number:05d}-deleted"
+    created = RoiStateRecord(
+        identity=identity,
+        action=CatalogueAction.CREATED,
+        roi_class=roi_class,
+        bbox=bbox or BoundingBox(x1=0, y1=0, x2=1, y2=1),
+        provenance=ProcessingProvenance(
+            producer_kind=ProducerKind.HUMAN,
+            producer_id=producer_id,
+            revision_id=created_rev,
+            recorded_at=recorded_at,
+        ),
+    )
+    deleted = RoiStateRecord(
+        identity=identity,
+        action=CatalogueAction.DELETED,
+        roi_class=roi_class,
+        bbox=None,
+        parent_roi_revision_id=created_rev,
+        provenance=ProcessingProvenance(
+            producer_kind=ProducerKind.HUMAN,
+            producer_id=producer_id,
+            revision_id=deleted_rev,
+            parent_revision_id=created_rev,
+            recorded_at=recorded_at,
+        ),
+    )
+    return created, deleted

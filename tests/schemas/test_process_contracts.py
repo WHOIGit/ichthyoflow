@@ -3,27 +3,32 @@ from datetime import UTC, datetime
 import pytest
 from pydantic import ValidationError
 
+from ichthyoflow.core.ids import draft_id
 from ichthyoflow.schemas.catalogue import (
+    BoundingBox,
     CatalogueIdentity,
-    RoiStateRef,
+    DraftIdentity,
+    ModelRef,
     ProcessingProvenance,
     ProducerKind,
+    RoiStateRef,
     S3ObjectRef,
 )
 from ichthyoflow.schemas.ingestion import (
-    BoundingBox,
     FullframeProducts,
+    InboxIngestConfig,
     RoiClass,
     RoiRevisionInput,
 )
 from ichthyoflow.schemas.masks_features import MaskCandidate, MaskTarget, ObjectMask
-from ichthyoflow.schemas.morphotype import MorphotypeClassificationRequest, MorphotypeTarget
-from ichthyoflow.schemas.staging import MaterializeRequest, StagedProduct, StagingRecipe
 from ichthyoflow.schemas.morphotype import (
     HeadPrediction,
     HumanMorphotypeAnnotation,
+    MorphotypeClassificationRequest,
     MorphotypeInferenceResult,
+    MorphotypeTarget,
 )
+from ichthyoflow.schemas.staging import MaterializeRequest, StagedProduct, StagingRecipe
 
 
 def identity() -> CatalogueIdentity:
@@ -34,6 +39,10 @@ def identity() -> CatalogueIdentity:
         roiid="whoi_sample_N1of2_Z200_v1_0042",
         objid="whoi_sample_N1of2_0042",
     )
+
+
+def model_ref(name: str = "tooth_classifier_v1.pt") -> ModelRef:
+    return ModelRef(name=name, sha256="c" * 64)
 
 
 def provenance() -> ProcessingProvenance:
@@ -54,7 +63,7 @@ def test_bounding_box_requires_positive_extent() -> None:
         BoundingBox(x1=10, y1=10, x2=10, y2=20)
 
 
-def roi_state(ffid_identity: CatalogueIdentity | None = None) -> RoiStateRef:
+def roi_state(ffid_identity: CatalogueIdentity | DraftIdentity | None = None) -> RoiStateRef:
     return RoiStateRef(
         identity=ffid_identity or identity(),
         roi_revision_id="roi_revision_1",
@@ -70,9 +79,19 @@ def test_mask_target_is_a_recipe_not_a_staging_key() -> None:
     assert set(MaskTarget.model_fields) == {"roi"}
 
 
-def test_morphotype_target_rejects_non_morphotype_class() -> None:
+def test_morphotype_target_rejects_non_morphotype_class_and_drafts() -> None:
     with pytest.raises(ValidationError):
         MorphotypeTarget(roi=roi_state(), roi_class=RoiClass.FRAGMENT)
+
+    box = BoundingBox(x1=1, y1=2, x2=11, y2=22)
+    draft_ident = DraftIdentity(
+        site="ODP-1260",
+        ssid="137__ODP-1260__B_17R_7W_131-132cm__N1of1",
+        ffid="137__ODP-1260__B_17R_7W_131-132cm__N1of1_Z200",
+        draft_id=draft_id("137__ODP-1260__B_17R_7W_131-132cm__N1of1_Z200", box),
+    )
+    with pytest.raises(ValidationError, match="draft"):
+        MorphotypeTarget(roi=roi_state(draft_ident), roi_class=RoiClass.TOOTH)
 
 
 def test_fullframe_products_are_reference_only() -> None:
@@ -107,7 +126,7 @@ def test_morphotype_inference_and_human_revision_preserve_lineage() -> None:
         heads={"Z1": HeadPrediction(label="Z1.1", confidence=0.99)},
         full_inference={"Z1": {"scores": [0.99, 0.01]}},
         embedding=[0.1, 0.2],
-        embedding_model_id="tooth_classifier_v1",
+        embedding_model_ref=model_ref(),
         embedding_dtype="float32",
         provenance=provenance(),
     )
@@ -135,7 +154,7 @@ def roi_revision(**overrides) -> RoiRevisionInput:
     fields = dict(
         identity=identity(),
         roi_mark=0,
-        roi_revision_id="roi_revision_1",
+        roi_revision_id="detector_v1_abc123",
         action="inferred",
         roi_class=RoiClass.TOOTH,
         bbox=BoundingBox(x1=1, y1=2, x2=11, y2=22),
@@ -158,9 +177,9 @@ def test_human_roi_revision_rejects_confidence() -> None:
         revision_id="roi_human_1",
         recorded_at=datetime(2026, 10, 7, tzinfo=UTC),
     )
-    assert roi_revision(provenance=human).confidence is None
+    assert roi_revision(roi_revision_id="roi_human_1", provenance=human).confidence is None
     with pytest.raises(ValidationError):
-        roi_revision(provenance=human, confidence=0.5)
+        roi_revision(roi_revision_id="roi_human_1", provenance=human, confidence=0.5)
 
 
 MASK_SHA256 = "a1b2c3d4" + "0" * 56
@@ -181,7 +200,7 @@ def test_morphotype_request_needs_masked_product_exactly_when_target_is_masked()
         roi=roi_state(), roi_class=RoiClass.TOOTH, mask_sha256=MASK_SHA256
     )
     request = dict(
-        model_id="tooth_classifier_v1",
+        model_ref=model_ref(),
         taxonomy_version="tooth_v1",
         inference_parameter_hash="b" * 64,
         chip=object_ref("roi_staging/chip.png"),
@@ -196,13 +215,22 @@ def test_morphotype_request_needs_masked_product_exactly_when_target_is_masked()
 
 @pytest.mark.parametrize(
     ("product", "mask_sha256"),
-    [(StagedProduct.MASKED, None), (StagedProduct.CHIP, MASK_SHA256)],
+    [(StagedProduct.MASKED, None), (StagedProduct.CHIP, MASK_SHA256), (StagedProduct.HEIGHTMAP, MASK_SHA256)],
 )
 def test_staging_recipe_takes_a_mask_only_for_mask_products(
     product: StagedProduct, mask_sha256: str | None
 ) -> None:
     with pytest.raises(ValidationError):
         StagingRecipe(roi=roi_state(), product=product, mask_sha256=mask_sha256)
+
+
+def test_inbox_ingest_config_validates_ready_and_skip() -> None:
+    incomplete = InboxIngestConfig(raw_image_key="ichthyoflow_inbox/scan_0042.tif")
+    with pytest.raises(ValueError, match="ffid"):
+        incomplete.validate_ready_for_ingest()
+
+    skipped = InboxIngestConfig(skip=True, raw_image_key="ichthyoflow_inbox/scan_0042.tif")
+    skipped.validate_ready_for_ingest()  # does not raise
 
 
 def test_materialize_request_batches_by_ffid() -> None:

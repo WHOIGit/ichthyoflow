@@ -22,7 +22,8 @@ from __future__ import annotations
 import enum
 import hashlib
 import os
-from collections.abc import Mapping
+import tempfile
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -194,6 +195,59 @@ class ObjectStore:
         digest = sha256_file(path)
         self._upload(key, path, {**(metadata or {}), SHA256_META: digest}, content_type)
         return PutResult(self.bucket, key, digest, PutOutcome.WRITTEN)
+
+    def exists(self, key: str) -> bool:
+        """Return True if ``key`` exists in the bucket."""
+        return self.head_metadata(key) is not None
+
+    def keys(self, prefix: str = "") -> Iterator[str]:
+        """Yield logical keys beneath ``prefix``."""
+        full_prefix = self.full_key(prefix) if prefix else self.root_prefix
+        paginator = self.client.get_paginator("list_objects_v2")
+        for page in paginator.paginate(Bucket=self.bucket, Prefix=full_prefix):
+            for obj in page.get("Contents", []):
+                raw_key = obj["Key"]
+                if self.root_prefix and raw_key.startswith(self.root_prefix):
+                    yield raw_key[len(self.root_prefix) :]
+                else:
+                    yield raw_key
+
+    def list_keys(self, prefix: str = "") -> list[str]:
+        """Return sorted logical keys beneath ``prefix``."""
+        return sorted(self.keys(prefix))
+
+    def delete(self, key: str) -> None:
+        """Delete a single object at ``key``."""
+        self.client.delete_object(Bucket=self.bucket, Key=self.full_key(key))
+
+    def move_immutable(
+        self,
+        src_key: str,
+        dst_key: str,
+        *,
+        dst_store: "ObjectStore | None" = None,
+        content_type: str | None = None,
+    ) -> PutResult:
+        """Move ``src_key`` to ``dst_key`` without ever overwriting a conflicting destination.
+
+        Streams ``src_key`` through a temporary file, writes ``dst_key`` via
+        :meth:`put_immutable_file` (HEAD + ``x-amz-meta-sha256`` check), verifies
+        the destination SHA-256 matches, and only then deletes ``src_key``.
+        On conflict or failure, ``src_key`` is left untouched.
+        """
+        target = dst_store or self
+        with tempfile.TemporaryDirectory() as tmp:
+            local = Path(tmp) / "object"
+            self.get_file(src_key, local, verify=False)
+            result = target.put_immutable_file(dst_key, local, content_type=content_type)
+            dst_sha = target.head_sha256(dst_key)
+            if dst_sha != result.sha256:
+                raise RuntimeError(
+                    f"destination {dst_key!r} SHA-256 verification failed after copy "
+                    f"(expected {result.sha256}, got {dst_sha})"
+                )
+        self.delete(src_key)
+        return result
 
     def delete_prefix(self, prefix: str) -> int:
         """Delete every object under `prefix` (staging purges); returns the count."""

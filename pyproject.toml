@@ -12,16 +12,25 @@ dependencies = [
     "pydantic>=2,<3",
     "prefect>=3,<4",
     "boto3",
+    # operational SQL ledgers (operation, review_dispatch, review_import)
+    "sqlalchemy>=2,<3",
+    "psycopg2-binary>=2.9",
+    # RFC 8785 canonical JSON for inference_parameter_hash and recipe_identity
+    "rfc8785>=0.1.4",
+    # per-fullframe inbox ingest configs
+    "pyyaml>=6",
     # mask geometry: COCO compressed RLE (pycocotools) over numpy bitmaps
     "numpy>=2",
     "pycocotools>=2.0.8",
     # fullframe renditions (Label Studio WebP, annotated JPEG) and PNG conversion
     "pillow>=11",
-    # catalogue client and persisted-record schemas; brings improv (pinned there).
-    # The current flows still use improv as a local library through it until they
-    # move to the service (define-pipeline-data-contracts tasks 3.5, 4.4).
+    # catalogue client and persisted-record schemas
     "ichthyolith-db",
 ]
+
+[project.scripts]
+ichthyoflow-worker = "ichthyoflow.worker:main"
+ichthyoflow-register = "ichthyoflow.register:main"
 
 [project.optional-dependencies]
 # GPU flows. Images pick extras; a runtime setting picks which flows a worker serves.
@@ -37,7 +46,7 @@ sam2plus = [
 ]
 
 [dependency-groups]
-dev = ["pytest>=9,<10", "moto[s3]>=5"]
+dev = ["pytest>=9,<10", "moto[s3]>=5", "ichthyolith-db[service]"]
 
 [tool.uv.sources]
 # sibling checkouts (submodules of ichthyoflow-deploy, in the same layout)

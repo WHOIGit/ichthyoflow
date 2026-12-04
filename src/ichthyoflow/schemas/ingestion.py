@@ -1,9 +1,9 @@
-"""Input and output contracts for fullframe ingestion and ROI review."""
+"""Input and output contracts for fullframe ingestion, inbox configs, and ROI review."""
 
 from __future__ import annotations
 
 from datetime import datetime
-from enum import StrEnum
+from typing import Any
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
@@ -13,19 +13,13 @@ from .catalogue import (
     CatalogueIdentity,
     DraftIdentity,
     Identifier,
+    ModelRef,
     ProcessingProvenance,
     ProducerKind,
+    RoiClass,
+    RoiStateRecord,
     S3ObjectRef,
 )
-
-
-class RoiClass(StrEnum):
-    """The coarse class that routes downstream ROI processing."""
-
-    TOOTH = "tooth"
-    DENTICLE = "denticle"
-    FRAGMENT = "fragment"
-    OTHER = "other"
 
 
 class LocalFileRef(BaseModel):
@@ -47,13 +41,45 @@ SourceRef = S3ObjectRef | LocalFileRef
 """Where an ingest source lives: an S3 object or a local file."""
 
 
-class FullframeIngestRequest(BaseModel):
-    """Source files and metadata supplied to the fullframe ingestion flow.
-
-    Registration facts (internal id, sample, Nof, zoom, focus area) are read
-    from `ffid` itself (`core.ids.parse_ffid`); the request carries only what
-    the id cannot encode.
+class InboxIngestConfig(BaseModel):
+    """Per-fullframe YAML ingest configuration written by ``prepare_inbox_ingest``
+    and consumed by ``ingest_inbox``.
     """
+
+    model_config = ConfigDict(frozen=True, extra="forbid")
+
+    skip: bool = False
+    raw_image_key: str = Field(min_length=1)
+    raw_heightmap_key: str | None = None
+    ffid: str | None = None
+    site: str | None = None
+    ssid: str | None = None
+    zoom: str | None = None
+    focus_area: int | None = Field(default=None, ge=1)
+    instrument_id: str | None = None
+    acquired_at: datetime | None = None
+    pixel_size_um: float | None = Field(default=None, gt=0)
+    slide_id: str | None = None
+    ff_original_file: str | None = None
+    notes: str | None = None
+
+    def validate_ready_for_ingest(self) -> None:
+        """Raise ValueError if a non-skipped config is missing required registration facts."""
+        if self.skip:
+            return
+        missing = [
+            name
+            for name in ("ffid", "instrument_id")
+            if not getattr(self, name)
+        ]
+        if missing:
+            raise ValueError(
+                f"ingest config for {self.raw_image_key!r} is incomplete; missing: {', '.join(missing)}"
+            )
+
+
+class FullframeIngestRequest(BaseModel):
+    """Source files and metadata supplied to the fullframe ingestion flow."""
 
     model_config = ConfigDict(frozen=True)
 
@@ -61,15 +87,19 @@ class FullframeIngestRequest(BaseModel):
     ssid: Identifier
     ffid: Identifier
     source_image: SourceRef
-    """The authoritative image: a PNG is stored byte-for-byte; other formats are converted losslessly to PNG."""
     source_heightmap: SourceRef | None = None
-    """Height export (2-D float32 `.npy`, or `.npz` with one array); stored as NPZ. Absent when acquired without one."""
     acquired_at: datetime
     instrument: Identifier
+    imaging_configuration_id: str | None = None
     pixel_size_um: float | None = Field(default=None, gt=0)
     slide_id: Identifier | None = None
     ff_original_file: str | None = None
-    """Legacy export filename and tokens, kept as registration metadata only."""
+    raw_done_key: str | None = None
+    raw_done_sha256: str | None = None
+    heightmap_done_key: str | None = None
+    heightmap_done_sha256: str | None = None
+    config_done_key: str | None = None
+    config_done_sha256: str | None = None
 
     @model_validator(mode="after")
     def validate_ffid_lineage(self) -> "FullframeIngestRequest":
@@ -86,7 +116,6 @@ class FullframeProducts(BaseModel):
     ffid: Identifier
     fullres_png: S3ObjectRef
     heightmap_npz: S3ObjectRef | None = None
-    """``fullframe_heightmaps/{site}/{ffid}.heightmap.npz``; absent without height data."""
     labelstudio_webp: S3ObjectRef
     zarr: S3ObjectRef | None = None
     provenance: ProcessingProvenance
@@ -97,9 +126,11 @@ class DetectionSettings(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
-    model_id: Identifier
+    model_ref: ModelRef
     inference_parameter_hash: str = Field(pattern=r"^[0-9a-f]{64}$")
     score_threshold: float = Field(ge=0, le=1)
+    options: dict[str, Any] = Field(default_factory=dict)
+    auto_verify: bool = False
 
 
 class DetectedRoi(BaseModel):
@@ -132,35 +163,8 @@ class RoiDetectionResult(BaseModel):
     provenance: ProcessingProvenance
 
 
-class RoiRevisionInput(BaseModel):
-    """One ROI state that a commit task converts into catalogue records.
-
-    `identity` is a `DraftIdentity` until the ROI is validated and numbered;
-    validation appends a new state under the `roiid` with the draft state as parent.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    identity: CatalogueIdentity | DraftIdentity
-    roi_mark: int = Field(ge=0)
-    roi_revision_id: Identifier
-    parent_roi_revision_id: Identifier | None = None
-    action: CatalogueAction
-    roi_class: RoiClass
-    bbox: BoundingBox | None = None
-    confidence: float | None = Field(default=None, ge=0, le=1)
-    provenance: ProcessingProvenance
-
-    @model_validator(mode="after")
-    def validate_action_assets(self) -> "RoiRevisionInput":
-        if self.action is CatalogueAction.DELETED:
-            if self.bbox is not None:
-                raise ValueError("deleted ROI revisions cannot introduce a bounding box")
-        elif self.bbox is None:
-            raise ValueError("non-deleted ROI revisions require a bounding box")
-        if self.confidence is not None and self.provenance.producer_kind is ProducerKind.HUMAN:
-            raise ValueError("human ROI revisions cannot carry a detection confidence")
-        return self
+RoiRevisionInput = RoiStateRecord
+"""Catalogue write contract for one ROI state (owned by ``ichthyolith-db``)."""
 
 
 class LabelStudioTaskRef(BaseModel):
@@ -182,4 +186,3 @@ class RoiReviewImportRequest(BaseModel):
     export: S3ObjectRef
     imported_at: datetime
     reviewer_id: Identifier
-
