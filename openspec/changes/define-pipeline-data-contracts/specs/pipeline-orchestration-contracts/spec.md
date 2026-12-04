@@ -19,41 +19,45 @@ heightmap arrays as transient orchestration results.
 - **THEN** downstream work SHALL be able to consume the persisted reference
   without requiring the prior task's in-memory result
 
-### Requirement: A pre-ingest flow proposes an ingest config
-A `prepare_inbox_ingest` flow SHALL list the inbox, pair each `.tif` with its
-height-export `.csv` by file stem, parse each file name into a proposed
-`ffid` and registration facts where it can, and write an ingest config
-(`ichthyoflow_inbox/ingest-config-{UTC timestamp}.yaml`) for a person to
-review and edit. Fields it cannot fill SHALL be left empty with a note. It
-SHALL NOT register or ingest anything.
+### Requirement: A pre-ingest flow proposes one ingest config per fullframe
+`prepare_inbox_ingest` SHALL list the inbox (ignoring `.yaml` configs), pair
+each `.tif`/`.png` with its optional heightmap `.csv`/`.npy` by stem, parse
+names into proposed `ffid`s and registration facts where possible, and write
+one config per fullframe (`ichthyoflow_inbox/{stem}.ingest-config.yaml`) for
+review. Unfilled fields SHALL be left empty with a note. It SHALL NOT register
+or ingest anything.
 
 #### Scenario: A parsable name is pre-filled
 - **WHEN** the inbox holds `D016A__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200.tif` and its `.csv`
-- **THEN** the config SHALL hold one entry pointing at both files with the
-  `ffid` `D016A__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200` filled in
+- **THEN** `prepare_inbox_ingest` SHALL write a per-fullframe config pointing
+  at both files with `ffid`
+  `D016A__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200` filled in
 
 #### Scenario: An unparsable name is left for the reviewer
 - **WHEN** the inbox holds `scan_0042.tif`
-- **THEN** its entry SHALL have an empty `ffid` and a note saying the name
-  could not be parsed
+- **THEN** its per-fullframe config SHALL have an empty `ffid` and a note
+  saying the name could not be parsed
 
-### Requirement: The ingest flow ingests what a reviewed config names
-An `ingest_inbox` flow SHALL take an ingest config key, validate every entry
-before ingesting any (an entry may be marked `skip`), and for each entry
-convert the `.tif` losslessly to PNG and the height-export CSV to a float32
-NPZ (keeping `-1`), then ingest the fullframe as any other. It SHALL move each
-ingested entry's files to `ichthyoflow_inbox_done/`, and the config itself once
-every entry is done.
+### Requirement: The ingest flow ingests one reviewed fullframe config
+`ingest_inbox` SHALL take one per-fullframe config key, validate it before
+writing (honouring `skip`), convert `.tif`/`.png` to lossless PNG in
+`fullframe_fullres/` and optional `.csv`/`.npy` heightmaps to float32 NPZ in
+`fullframe_heightmaps/` (keeping `-1`), register the `ffid` and metadata in
+`ichthyolith-db`, and move the raw files and config to
+`ichthyoflow_inbox_done/` so it cannot be accidentally re-run.
 
 #### Scenario: An incomplete config is refused
-- **WHEN** a config entry that is not marked `skip` has no `ffid`
-- **THEN** the flow SHALL fail validation before ingesting any entry
+- **WHEN** a per-fullframe config that is not marked `skip` has no `ffid`
+- **THEN** the flow SHALL fail validation before writing any S3 object or
+  catalogue registration
 
-#### Scenario: A partial failure can be resumed
-- **WHEN** one of three entries fails to ingest
-- **THEN** the two ingested entries' files SHALL be in the done prefix, the
-  failed entry's files and the config SHALL stay in the inbox, and re-running
-  the flow with the same config SHALL ingest only the remaining entry
+#### Scenario: Completed fullframe files and config leave the inbox
+- **WHEN** `ingest_inbox` completes for `scan_0042.ingest-config.yaml`
+- **THEN** `scan_0042.tif`, any paired heightmap file, and
+  `scan_0042.ingest-config.yaml` SHALL be in `ichthyoflow_inbox_done/` and no
+  longer in `ichthyoflow_inbox/`
+- **AND** re-running `ingest_inbox` with the inbox key SHALL fail cleanly
+  because the config is no longer in the inbox
 
 ### Requirement: ichthyoflow seeds the development stack
 ichthyoflow SHALL provide a seeding entry point that reads the development
@@ -142,7 +146,9 @@ inference configuration and therefore of the mask's recipe.
 A `MaskSegmentationRequest` SHALL carry one canonical fullframe reference, the
 ROI states to segment on it, the model reference, and the resolved
 segmentation options; the inference parameter hash is derived from those
-options and recorded with the results. A run SHALL segment every ROI in the request, loading the model once.
+options and recorded with the results. A run SHALL download/load the fullframe
+once (reusing it in memory across all prompts via `sam2plus`) and load the
+model once for every ROI in the request.
 
 #### Scenario: One run segments a fullframe's ROIs
 - **WHEN** a fullframe has forty validated ROI states awaiting masks
@@ -155,23 +161,30 @@ options and recorded with the results. A run SHALL segment every ROI in the requ
   general
 
 ### Requirement: Segmentation uses one SAM2 mask per prompt
-Segmentation SHALL call SAM2 with `multimask_output=False` and record the one
-mask with its predicted score. The ichthyoflow defaults SHALL be the
-`sam2.1_hiera_large` model, patch size 1024, `mask_size_threshold` 1 (keep
-the largest connected component), no hole filling, and margin 0.
+Segmentation SHALL call SAM2 with `multimask_output=False` and record one
+`mask_state` envelope per `(entity_id, objid)` with its predicted score.
+Defaults SHALL be `sam2.1_hiera_large`, patch size 1024,
+`mask_size_threshold` 1, no hole filling, `margin` 0 (`pixels`), and
+`auto_verify=False` (when `True`, the resulting mask state is marked
+`verified` without requiring human review).
 
 #### Scenario: Defaults are recorded in the configuration
 - **WHEN** a segmentation run uses the defaults
 - **THEN** its resolved inference configuration SHALL list each default value
   explicitly, including `margin` 0 with its `margin_mode`
 
+#### Scenario: Auto-verify bypasses human verification when opted in
+- **WHEN** a segmentation request explicitly sets `auto_verify=True`
+- **THEN** the resulting mask state SHALL be recorded with `review_status`
+  `verified` (still retaining inference provenance and recipe) so it is
+  eligible for `mask_hwavg_fraction` canonical crops
+
 ### Requirement: Models are identified by file name and content hash
-Model files usable by flows SHALL live under
-`s3://paleofishes/models/`. A model reference SHALL be the file
-name plus the SHA-256 of its bytes. Models SHALL be single files (for example
-`.pt`); directory exports are not supported. Each model SHALL be registered
-in the `ichthyolith-db` model table, and results SHALL record the model
-reference.
+Model files usable by flows SHALL live under `s3://paleofishes/models/`. A
+model reference (`model_ref`, projected as flat `model_name` and
+`model_sha256` index columns) SHALL name a single-file model registered in
+`ichthyolith-db`'s `model` table; directory exports are not supported. Results
+SHALL record their `model_ref`.
 
 #### Scenario: A retrained model cannot reuse an identity
 - **WHEN** a model file is replaced by a retrained file of the same name
@@ -261,10 +274,12 @@ and task contracts and its operational ledgers.
 - **THEN** it SHALL read it from the service with `IchthyolithImprovClient`
 
 ### Requirement: The service allocates marks from client revision ids
-A client SHALL fix a `revision_id` before writing a ROI or mask state. The
-service SHALL allocate the state's mark (`roi_mark`, `roi_mask_mark`) keyed
-by that `revision_id`, so a retry receives the mark already allocated and
-concurrent writers cannot take the same mark.
+A client SHALL fix a `revision_id` before writing an ROI state, mask state,
+or canonical publication. The service SHALL allocate the mark (`roi_mark`,
+`roi_mask_mark`, or `publication_mark`) keyed by that `revision_id` and scoped
+by `(entity_id, obj_key, mark_kind)` (`obj_key` = `objid` for numbered ROI
+mask states, `""` otherwise), so retries keep their mark and concurrent
+writers never collide.
 
 #### Scenario: A retry gets the same mark
 - **WHEN** a client resends a state with the same `revision_id` after a timeout
@@ -335,11 +350,12 @@ records for idempotent retry or reconciliation.
   incomplete record without duplicating scientific history
 
 ### Requirement: Mask workflows persist inference before review
-The mask workflow SHALL persist mask geometry, mask products, and a mask
-revision before creating an optional human mask-review task. A human mask
-import SHALL convert Label Studio brush masks to COCO geometry and SHALL
-append a new mask revision and mask mark, reusing unchanged geometry and
-products when applicable.
+The mask workflow SHALL persist mask geometry (`mask_geometry`) and a mask
+revision (`mask_state`) before creating an optional human mask-review task
+(staged mask images are materialized on demand when needed for review or
+downstream pixel-reading tasks). A human mask import SHALL convert Label
+Studio brush masks to COCO geometry and SHALL append a new mask revision and
+mask mark, reusing unchanged geometry when applicable.
 
 #### Scenario: Human corrects one mask
 - **WHEN** a reviewer changes one inferred mask

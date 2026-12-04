@@ -4,6 +4,7 @@ Design summary of the "DB · ROI Data" store drawn in the pipeline diagrams
 (`design/diagrams/`).
 Authoritative rules live in
 `openspec/changes/define-pipeline-data-contracts/` (`pipeline-data-contracts`,
+`pipeline-storage-contracts`, `pipeline-catalogue-contracts`,
 `mask-geometry-contracts`, `morphotype-taxonomy-contracts`, and `design.md`);
 storage keys are summarized in `design/S3-STRUCTURE.md`.
 
@@ -60,9 +61,11 @@ first attempted. Marks are allocated by the service, keyed by the client's
 concurrent writers never share one. Prefect keeps its own execution logs; payloads link to them
 by `prefect_flow_run_id` / `prefect_task_run_id`.
 Current state is read from the index tables: the row with the highest
-applicable mark (`roi_mark`, `roi_mask_mark`), taken among human rows when
-any exist so later inference never overrides review, or, for records without
-their own mark, the latest row for the revision they target (for
+applicable mark (`roi_mark` per `entity_id`, `roi_mask_mark` per
+`(entity_id, objid)`, `publication_mark` per `roiid`), taken among human rows
+when any exist so later inference never overrides review (and excluding
+`deleted` and `retired` ROI states from active listings), or, for records
+without their own mark, the latest row for the revision they target (for
 morphotypes, the latest human row when any exists).
 
 Splitting index tables by kind keeps each one dense: the record families share
@@ -85,9 +88,10 @@ rebuilt on demand. A change to rendering rules bumps the renderer version
 and the old renderer version is deleted later as one prefix. Targets for
 segmentation, features, and morphotype name their inputs by recipe
 (`RoiStateRef`, `mask_sha256`); a `materialize_staging` step in front of each
-pixel-reading task checks staging, renders what is missing in per-`ffid`
-batches, and hands the task S3 references. Results record recipe inputs, so
-they stay valid after a staging wipe.
+pixel-reading task except segmentation (which reads a window of the canonical
+fullframe directly, cached once per `ffid` batch) checks staging, renders what
+is missing in per-`ffid` batches, and hands the task S3 references. Results
+record recipe inputs, so they stay valid after a staging wipe.
 
 Canonical products (`roi_chips/`, `roi_masks/`, …) are durable published
 copies, recorded in `canonical_publication`. Because marks are retained, an
@@ -109,15 +113,15 @@ configuration). Until the service's registry is populated, the interim catalogue
 | `slide_id`, `zoom` | acquisition metadata (not part of any id except `zoom`) |
 | `ff_original_file` | legacy filename and tokens |
 | `ff_path`, `heightmap_path` | S3 keys of `fullframe_fullres` / `fullframe_heightmaps` |
-| instrument, `acquired_at`, `pixel_size_um` | from `FullframeIngestRequest`; SQL registration fields |
+| `instrument`, `imaging_configuration`, `acquired_at`, `pixel_size_um` | SQL registration fields; `pixel_size_um` defaults from `imaging_configuration` (e.g., WHOI/Yale Keyence VHX-7100 `Z200` = `0.52` µm, Harvard Keyence `Z200` = `0.95` µm, Yale Hull Lab `X5` = `0.95` µm nominal) and may be overridden per fullframe (e.g., from Hull Lab XML sidecars) |
 
 ## Common columns (every index table)
 
 | Group | Columns |
 |---|---|
 | Identity | `site`, `ssid`, `ffid`, `roiid`, `objid` (as applicable) |
-| Revision | `revision_id`, `parent_revision_id`, `action` (`inferred`, `accepted`, `corrected`, `created`, `deleted`, `split`, `merged`) |
-| Provenance | `producer_kind` (`inference`, `human`, `system`), `producer_id`, `recorded_at`, `model_ref` (file name + SHA-256), `inference_parameter_hash` (RFC 8785 canonical JSON), `prefect_flow_run_id`, `prefect_task_run_id` |
+| Revision | `revision_id`, `parent_revision_id`, `action` (`inferred`, `accepted`, `corrected`, `created`, `updated`, `deleted`, `retired`, `split`, `merged`) |
+| Provenance | `producer_kind` (`inference`, `human`, `system`), `producer_id`, `recorded_at`, `model_name`, `model_sha256`, `inference_parameter_hash` (RFC 8785 canonical JSON, nullable), `tool_versions` (JSON string), `prefect_flow_run_id`, `prefect_task_run_id` |
 | Envelope link | `data_hash` of the provenance envelope; the full payload and `config` (json + checksums) live in its `data` |
 
 ## ROI ↔ object: implied by the number, exceptions in SQL
@@ -131,8 +135,8 @@ and merge lineage lives in `roi_state` (`action` `split`/`merged` with
 | Columns | Notes |
 |---|---|
 | `link_id` | key |
-| `roiid`, `objid` | `objid` must belong to the ROI's `ssid`; unique per pair among current links |
-| `kind` | `additional_object` (inseparable objects in one ROI), `reassigned` (published ROI found to depict another object), `canonical` (non-default canonical ROI; at most one current per `objid`) |
+| `roiid`, `objid` | `objid` must belong to the ROI's `ssid`; unique per `(roiid, objid, kind)` among current links |
+| `kind` | `additional_object` (inseparable objects in one ROI), `reassigned` (published ROI found to depict another object; at most one current per `roiid`), `canonical` (non-default canonical ROI; at most one current per `objid`) |
 | `decided_by`, `decided_at`, `review_ref` | who decided it and the review it came from |
 | `supersedes_link_id` | earlier link this one replaces; superseded rows are kept |
 
@@ -163,7 +167,7 @@ lives on `mask_state`). See `mask-geometry-contracts`.
 
 | Columns | Notes |
 |---|---|
-| `mask_sha256` | key; SHA-256 of `coco_rle:v1\|{ffid}\|{x1}\|{y1}\|{x2}\|{y2}\|{rle} (`x1`…`y2` of the `mbox`)` |
+| `mask_sha256` | key; SHA-256 of `coco_rle:v1\|{ffid}\|{x1}\|{y1}\|{x2}\|{y2}\|{rle}` (`x1`…`y2` of the `mbox`) |
 | `mask_hash` | first 8 hex; used in `mask-{mask_hash}/` staging keys |
 | `site`, `ssid`, `ffid` | denormalized identity |
 | `x1`, `y1`, `x2`, `y2` | the `mbox`: tight mask box in fullframe pixels, same convention as `roi_state` |
@@ -177,7 +181,7 @@ Schemas: `MaskInferenceResult` / `MaskCandidate`, `MaskRevisionInput` / `ObjectM
 
 | Columns | Notes |
 |---|---|
-| `roi_mask_mark` | orders accepted mask states of one ROI |
+| `roi_mask_mark` | orders mask states per `(entity_id, objid)` (`objid` null for drafts); one envelope and index row per `(entity_id, objid)` |
 | `mask_sha256` | reference to `mask_geometry`; geometry is never copied |
 | `roi_revision_id`, `roi_mark` | ROI state the mask was made for |
 | review status, source | inferred / verified, model / human |
@@ -206,7 +210,7 @@ import (human). Schemas: `MorphotypeInferenceResult`, `HumanMorphotypeAnnotation
 | `{taxon}_{head}`, `{taxon}_{head}_conf` | one pair per head, e.g. `tooth_Z1`, `tooth_Z1_conf`; `_conf` null for human rows |
 | `parent_morphotype_revision_id` | inference seed of a human revision |
 | `full_inference` | full output JSON (inference only) |
-| `embedding`, `embedding_model_id`, `embedding_dtype` | pre-classification embedding (inference only) |
+| `embedding`, `embedding_model_ref`, `embedding_dtype` | pre-classification embedding (inference only) |
 
 ### `canonical_publication`
 Writer: the canonical publishing step (`publish_canonical`). Schema:
@@ -214,10 +218,11 @@ Writer: the canonical publishing step (`publish_canonical`). Schema:
 
 | Columns | Notes |
 |---|---|
+| `publication_mark` | orders canonical publications of one `roiid` (`action` `created` / `updated`) |
 | `roiid` | ROI whose canonical products were written |
 | `roi_mark` | published ROI state |
 | `roi_mask_mark`, `mask_sha256` | published mask state, when mask products were published or the crop is mask-based (both or neither) |
-| `margin`, `margin_mode`, resolved pixels, final crop box | the margin crop the canonical files cover (default box margin 0.21; `mask_area_fraction` only around a non-draft mask) |
+| `margin`, `margin_mode`, resolved pixels, final crop box | the margin crop the canonical files cover (default `box_hwavg_fraction` margin `0.1`; `mask_hwavg_fraction` only around a `verified` mask) |
 | product checksums | key and SHA-256 of every canonical file written (also set as S3 object metadata) |
 
 ## Open items

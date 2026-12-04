@@ -16,9 +16,10 @@ fetched from S3 once per machine, from one repo.
   assembles the stack.
 - Every flow, including maintenance flows, is a Prefect deployment runnable
   from the UI.
-- A runtime setting (`ICHTHYOFLOW_FLOWS`) picks the flows a worker serves;
-  GPU flow modules import their extras lazily, and a worker fails fast when a
-  selected flow's extra is missing.
+- A runtime setting (`ICHTHYOFLOW_WORK_POOL`) configures which work pool a
+  Prefect process worker polls (`cpu`, `gpu-sati`, or `gpu-sam2plus`); GPU
+  flow modules import their extras lazily, and a worker fails fast at start-up
+  when any flow targeting its pool needs an extra that is not installed.
 - One work pool per image, each with a concurrency limit.
 - GPU flows take a batch per run (one fullframe), since Prefect runs each flow
   run in a fresh subprocess and models reload per run.

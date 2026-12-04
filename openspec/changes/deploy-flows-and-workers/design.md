@@ -34,15 +34,17 @@ podman compose locally; `ichthyoflow-deploy` holds the four repos
 Core, contracts, and all flows share one dependency set, so splitting them
 into repos only multiplied lock files and cross-repo changes; only the GPU
 model libraries differ, and extras cover that. Images pick extras at build
-time and `ICHTHYOFLOW_FLOWS` picks served flows at run time. Extras follow
-heavy dependency sets (`sati`, `sam2plus`), not one per flow; CPU flows need
-none.
+time and `ICHTHYOFLOW_WORK_POOL` configures which work pool a Prefect process
+worker polls at run time. Extras follow heavy dependency sets (`sati`,
+`sam2plus`), not one per flow; CPU flows need none.
 
 ### Official Prefect server image plus a registration job
 
 The server and UI need none of our code, so they run as `prefecthq/prefect`
-(Postgres in production). ichthyoflow contributes a one-shot job that
-registers work pools and deployments; registration is idempotent.
+(Postgres in production). `ichthyoflow` contributes a one-shot job that
+registers work pools and deployments from `prefect.yaml` using installed-package
+entrypoints (no git pull step, because production hosts have no source trees);
+registration is idempotent.
 
 ### Batches instead of resident models
 
@@ -60,25 +62,27 @@ temp-then-rename, verify SHA-256 against the model reference, and expose
 `path(key)`. Our S3 store implements amplify's `ObjectStore` so it can be the
 main store without `storage.s3`, which needs aiobotocore.
 
-### Lazy imports and fail-fast selection
+### Lazy imports and fail-fast pool validation
 
-Flow modules import sati or sam2plus inside the flow so a CPU image can import
-the registry. A worker validates its `ICHTHYOFLOW_FLOWS` against installed
-extras at start-up, so a misconfigured image fails immediately instead of on
-its first run.
+Flow modules import `sati` or `sam2plus` inside the flow so a CPU image can
+import the registry. A worker validates at start-up that every extra required
+by flows targeting its `ICHTHYOFLOW_WORK_POOL` is installed, so a misconfigured
+image fails immediately instead of on its first run.
 
 
 ### Settings
 
 Workers and the registration job read only environment variables;
-ichthyoflow-deploy's `dotenv*` templates list every one.
+`ichthyoflow-deploy`'s `dotenv*` templates list every one.
 
 | Variable | Meaning | Default |
 |---|---|---|
 | `PREFECT_API_URL` | Prefect server API | required |
-| `ICHTHYOFLOW_FLOWS` | flows this worker runs | required for workers |
+| `ICHTHYOFLOW_WORK_POOL` | Prefect work pool this process worker polls (`cpu`, `gpu-sati`, `gpu-sam2plus`) | required for workers |
 | `ICHTHYOLITH_DB_URL`, `ICHTHYOLITH_DB_TOKEN` | catalogue service and its token | required |
-| `ICHTHYOFLOW_S3_ENDPOINT`, `ICHTHYOFLOW_S3_BUCKET`, `AWS_*` | S3 endpoint, bucket and credentials | required |
+| `ICHTHYOFLOW_OPS_DB_URL` | `ichthyoflow` operational SQL database (dev: SQLite under `./vols/`; prod: `ichthyolith-db` Postgres instance) | required |
+| `ICHTHYOFLOW_S3_ENDPOINT`, `ICHTHYOFLOW_S3_BUCKET`, `AWS_*` | S3 endpoint, bucket, and credentials | required |
+| `ICHTHYOFLOW_S3_PATH_STYLE` | use path-style S3 addressing (required for VAST and RustFS) | `true` |
 | `ICHTHYOFLOW_S3_ROOT_PREFIX` | imagery prefix | `ichthyolith_imagery/` |
 | `ICHTHYOFLOW_S3_MODELS_PREFIX` | model files prefix | `models/` |
 | `ICHTHYOFLOW_S3_INBOX_PREFIX` | raw fullframes awaiting ingest | `ichthyoflow_inbox/` |
@@ -105,7 +109,7 @@ ichthyoflow-deploy's `dotenv*` templates list every one.
 ## Migration Plan
 
 1. Make the S3 store satisfy amplify's `ObjectStore`; add the cache store.
-2. Add the flow registry, lazy GPU flow modules, and `ICHTHYOFLOW_FLOWS`.
+2. Add the flow registry, lazy GPU flow modules, and `ICHTHYOFLOW_WORK_POOL` start-up validation.
 3. Add `prefect.yaml`, the registration job, and the Dockerfile.
 4. Hand the images to `ichthyoflow-deploy`.
 

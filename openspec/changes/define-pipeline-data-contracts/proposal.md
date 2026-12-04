@@ -47,9 +47,11 @@ workflows.
   the SHA-256 of their RFC 8785 canonical JSON (tool versions excluded and
   recorded in provenance; a recipe identity combines all three).
 - Express margins as a value plus an explicit mode (`pixels`,
-  `mask_area_fraction`, `box_area_fraction`) for mask postprocessing and box
-  padding; the canonical crop defaults to box margin 0.21 (formerly `avg10`)
-  and may use a mask-based margin around a non-draft mask.
+  `box_hwavg_fraction`, `mask_hwavg_fraction`) for mask postprocessing and box
+  padding; the canonical crop defaults to `box_hwavg_fraction` margin `0.1`
+  (formerly `avg10`, `q = f * (w + h) / 4` per side) and may use
+  `mask_hwavg_fraction` around a verified mask (with an opt-in `auto_verify`
+  inference flag, off by default).
 - Reach the catalogue, `mask_geometry`, and the registry through the
   `ichthyolith-db` service and `IchthyolithImprovClient`, which also own
   the persisted-record schemas; the service allocates marks keyed by the
@@ -59,8 +61,13 @@ workflows.
 
 ### New Capabilities
 
-- `pipeline-data-contracts`: Defines identifiers, immutable S3 asset paths,
-  append-only catalogue revisions, and object/ROI lineage.
+- `pipeline-data-contracts`: Defines identifiers, ROI numbering, draft
+  lifecycle, and cross-image object matching.
+- `pipeline-storage-contracts`: Defines immutable S3 asset paths, inbox
+  delivery, heightmaps, renditions, margins, staging cache, and canonical
+  publication.
+- `pipeline-catalogue-contracts`: Defines SQL reference registrations,
+  append-only Improv catalogue revisions, precedence, and object/ROI lineage.
 - `pipeline-orchestration-contracts`: Defines Prefect and Label Studio
   workflow boundaries and durable task handoffs for the three pipeline
   processes.

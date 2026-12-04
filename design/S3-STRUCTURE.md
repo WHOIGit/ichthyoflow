@@ -1,6 +1,7 @@
 # ichthyolith_imagery storage structure
 
-Authoritative rules: `openspec/changes/define-pipeline-data-contracts/specs/pipeline-data-contracts/spec.md`.
+Authoritative rules: `openspec/changes/define-pipeline-data-contracts/specs/`
+(`pipeline-data-contracts` and `pipeline-storage-contracts`).
 This file is the quick human-readable map. Live copy: `/srv/paleofishes/ichthyolith_imagery/`
 (VM `dove`, NFS) = VAST `paleofishes/ichthyolith_imagery/`.
 
@@ -10,9 +11,9 @@ This file is the quick human-readable map. Live copy: `/srv/paleofishes/ichthyol
 | Prefix | Holds |
 |---|---|
 | `ichthyolith_imagery/` | everything below (fullframes, canonical ROI products, `roi_staging/`) |
-| `models/` | model files (single files, eg `.pt`), registered in ichthyolith-db's `model` table |
-| `ichthyoflow_inbox/` | raw, not-yet-standardized fullframes (`.tif` + height-export `.csv`, original names), plus `ingest-config-*.yaml` files written by `prepare_inbox_ingest` for review; `ingest_inbox` ingests what a config names |
-| `ichthyoflow_inbox_done/` | raw files moved here once ingested (same relative path), and each config once all its entries are done |
+| `models/` | model files (single files, eg `.pt`), registered in `ichthyolith-db`'s `model` table |
+| `ichthyoflow_inbox/` | raw, not-yet-standardized fullframes (`.tif`/`.png` + optional heightmap `.csv`/`.npy`, original names), plus one `{stem}.ingest-config.yaml` per fullframe written by `prepare_inbox_ingest` for review; `ingest_inbox` ingests one config at a time |
+| `ichthyoflow_inbox_done/` | raw files and their per-fullframe config moved here once ingested (same relative path) |
 
 ## Identifiers
 
@@ -74,11 +75,11 @@ stored under the `ff_original_file` column.
   - a cut may be the roi's tight box (what inference reads), its padded canonical crop,
     or any other requested crop; only the tight box is stored in the catalogue
 
-canonical ROI products cover the canonical margin crop. Default: box margin 0.21
-  (`box_area_fraction`), i.e. the tight box grown by `q = (0.1*w + 0.1*h) / 4` px per side
+canonical ROI products cover the canonical margin crop. Default: margin `0.1`
+  in `box_hwavg_fraction`, i.e. the tight box grown by `q = 0.1 * (w + h) / 4` px per side
   (rounded, halves up), clipped to the fullframe, so width and height grow by the average
-  of 10% of each. When the roi has a non-draft mask, the crop may instead be the mask's
-  bounding box grown in `mask_area_fraction` mode
+  of 10% of each. When the roi has a `verified` mask, the crop may instead be the mask's
+  tight box `mbox` grown in `mask_hwavg_fraction` mode (`q = f * (w_m + h_m) / 4` per side)
   - eg: (`100`,`60`,`200`,`120`) -> q = 4 -> (`96`,`56`,`204`,`124`)
 
 `mask_hash` is the first 8 hex of `mask_sha256`, the SHA-256 of the mask's catalogue geometry
@@ -93,7 +94,7 @@ canonical ROI products cover the canonical margin crop. Default: box margin 0.21
 |---|---|---|
 | audience | people, external consumers, dataset exports | pipeline processes |
 | addressed by | `roiid` (stable, human-findable) | recipe: renderer version + ffid + roi number + `roi_coords` [+ `mask_hash`] |
-| crop | margin crop (default box margin 0.21; or mask-based) | any; inference reads the tight box (segmentation reads the fullframe) |
+| crop | margin crop (default `box_hwavg_fraction` 0.1; or `mask_hwavg_fraction` around a verified mask) | any; inference reads the tight box (segmentation reads the fullframe) |
 | content at a key | replaced on republish (`canonical_publication` record + SHA-256 tracks it) | never changes; wiped and rebuilt identically |
 | catalogue | `canonical_publication` lists keys + checksums | no keys stored, recipes only |
 
@@ -108,8 +109,8 @@ Every key contains the `ffid` it derives from.
 
 Fullframe products are flat under `{site}/`; 
 
-ROI products are flat under `{site}/{ssid}/`; 
-roi <-> objid association is a catalogue record).
+ROI products are flat under `{site}/{ssid}/`;
+`roi <-> objid` association is a catalogue record.
 
 ```
 # Fullframe products
@@ -135,13 +136,13 @@ roi_heightmap_arrays/{site}/{ssid}/{roiid}.heightmap.csv         3-decimal CSV, 
 # and rebuilt on demand. v{renderer_version} is the renderer version (v1, v2, ... v10, unpadded):
 # any rendering-rule change bumps it, keys are never overwritten with different
 # content, and an old renderer version is deleted as one prefix once unused
-roi_staging/v{renderer_version}/{site}/{ffid}/roi{n:05}/{roi_coords}/         
+roi_staging/v{renderer_version}/{site}/{ffid}/roi{n:05}/{roi_coords}/
     chip.png
+    heightmap.npy
     mask-{mask_hash}/
         mask.png
         masked.png
         heightmap_masked.npy
-        heightmap.npy
 roi_staging/v{renderer_version}/{site}/{ffid}/roiDRAFTS/{roi_coords}/     drafts (no number yet), same contents
 
 # Frozen Assets
@@ -160,8 +161,8 @@ Example (one ROI):
 
 
 ## Catalogues
-Before real implementation of a real append-only provenance-focused database, 
-imagery entries catalogued with fullframe and roi CSVs.
+Before moving to the append-only provenance database (`ichthyolith-db`),
+imagery entries were catalogued with fullframe and ROI CSVs.
 
 `ffids.csv`, `ffids-keila.csv`
  - site 

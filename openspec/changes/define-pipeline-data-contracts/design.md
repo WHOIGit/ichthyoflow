@@ -26,13 +26,14 @@ automated run completes.
 
 **Non-Goals:**
 
-- Implement the pipeline, provision S3, or migrate historical data.
+- Provision production S3 buckets or migrate historical data.
 - Model physical slide identity beyond the existing sample and slide section
   context.
 - Define a stable wide table for mask-derived features before their feature
   vocabulary is settled.
 - Add a vector-search service for morphology embeddings.
 - Mirror Label Studio's internal task lifecycle in Ichthyoflow.
+- Same-zoom fullframe replacement / `ffid` versioning (deferred).
 
 ## Decisions
 
@@ -51,10 +52,11 @@ append-only rows in an SQL `object_link` table, kept in the
 A columnar `object_association` index with one row per ROI was rejected: it
 would double the rows per ROI to restate what the number already says. SQL
 suits the exceptions because they are few reviewer decisions and need
-constraints the columnar log cannot enforce (one link per ROI-object pair, one
-current canonical ROI per object). Splitting an ROI into new ROI numbers
-remains the preferred correction when feasible; split lineage lives in
-`roi_state` parent revisions.
+constraints the columnar log cannot enforce (unique `(roiid, objid, kind)`
+among current links, one current `reassigned` link per ROI, one current
+`canonical` ROI per object). Splitting an ROI into new ROI numbers remains the
+preferred correction when feasible; split lineage lives in `roi_state` parent
+revisions.
 
 ### S3 products are partitioned by product type
 
@@ -242,10 +244,11 @@ contracts and the pure core.
 
 The `ichthyolith-db` service's own SQL database is authoritative for the
 small, relational hierarchy `site → sample → ssid → fullframe (ffid)`, as
-well as instruments, imaging configurations, datasets, and the exceptional
-object links, so workers reach it through `IchthyolithImprovClient`.
-ichthyoflow keeps only its operational ledgers: ingest and other operations,
-and Label Studio review dispatch/import records. A fullframe registration uniquely binds an `ffid` to its `ssid` and
+well as instruments, imaging configurations, registered models, and the
+exceptional object links, so workers reach it through
+`IchthyolithImprovClient`. `ichthyoflow` keeps only its operational ledgers:
+ingest and other operations, and Label Studio review dispatch/import records.
+A fullframe registration uniquely binds an `ffid` to its `ssid` and
 acquisition context before scientific products are written.
 
 Columnar image and record-type rows repeat query-critical identifiers such
@@ -312,17 +315,23 @@ take its meaning from a number's type; options state their mode explicitly.
 
 ### Margins share one meaning across masks and boxes
 
-`margin` with `margin_mode` replaces the Label Studio backend's `dilate`, whose float meant a
-radius fraction and whose integer meant pixels. In both fraction modes the
-margin is the fractional growth in area, on every side: masks grow by
-`sqrt(A / pi) * (sqrt(1 + f) - 1)`, boxes by `((w + h) / 2) * (sqrt(1 + f) - 1) / 2`
-per side. The two agree exactly on a disc, so one value means roughly the same
-in either mode, and box mode needs no mask. The canonical crop
-defaults to margin 0.21 in box mode, the same pixels as the earlier `avg10`
-rule; when an ROI has a non-draft mask, it may instead be cut around the mask
-in `mask_area_fraction` mode. Resolved pixels and boxes
-are stored because float rounding at a half could differ between
-implementations.
+`margin` with `margin_mode` (`pixels`, `box_hwavg_fraction`,
+`mask_hwavg_fraction`) replaces the Label Studio backend's `dilate`, whose
+float meant a radius fraction and whose integer meant pixels. In both fraction
+modes, `margin = f` increases width and height by `f * (w + h) / 2` total (new
+average side `(1 + f) * (w + h) / 2`), which is `q = f * (w + h) / 4` pixels
+per side (rounded halves up, clipped to the fullframe):
+- `box_hwavg_fraction` applies this to the ROI box `(w, h)`.
+- `mask_hwavg_fraction` applies the same formula to the mask's tight box
+  `mbox` `(w_m, h_m)` and uses `q` as the outward mask dilation radius (in
+  postprocessing) or `mbox` padding per side (in canonical crops).
+
+The canonical crop defaults to `margin = 0.1` in `box_hwavg_fraction` mode
+(the same pixels as the earlier `avg10` rule); when an ROI has a `verified`
+mask, it may instead use `mask_hwavg_fraction`. Inference inputs accept
+`auto_verify: bool = False` (off by default) to bypass human verification when
+explicitly requested. Resolved pixels and boxes are stored because float
+rounding at a half could differ between implementations.
 
 ### Morphotype contracts are taxonomy-specific and versioned
 

@@ -112,10 +112,10 @@ It is not a provenance kind: each RLE is stored once.
   reuse either one's staged products for the other
 
 ### Requirement: Mask states reference geometry without copying it
-Mask state records SHALL reference geometry by `mask_sha256` and SHALL NOT
-embed mask encodings. Each state SHALL carry `roiid`, `objid`,
-`roi_mask_mark`, a review status, its source, provenance, and its parent
-state when one exists.
+Each `mask_state` envelope SHALL cover one `(entity_id, objid)` pair (`objid`
+null for drafts), referencing geometry by `mask_sha256` without embedding mask
+encodings, and carrying `roi_mask_mark` (scoped per `(entity_id, objid)`),
+`review_status`, source, provenance, and parent state when one exists.
 
 #### Scenario: Human verifies an unchanged mask
 - **WHEN** a reviewer accepts an inferred mask without edits
@@ -127,6 +127,11 @@ state when one exists.
 - **WHEN** a reviewer changes mask pixels
 - **THEN** the system SHALL append the new geometry and a mask state whose
   parent is the reviewed state
+
+#### Scenario: Draft mask state uses null objid
+- **WHEN** segmentation runs on a draft ROI `{ffid}__draft_{roi_coords}`
+- **THEN** its `mask_state` envelope SHALL use `entity_id` equal to the draft
+  id and `objid` null, with `roi_mask_mark` scoped to `(draft_id, "")`
 
 ### Requirement: Inferred masks are postprocessed before they become geometry
 An inferred mask SHALL be postprocessed in this order before it is encoded:
@@ -156,8 +161,11 @@ and clipping it to the crop, and SHALL be regenerable from the catalogue.
 ### Requirement: Label Studio brush masks convert exactly to COCO geometry
 Label Studio brush RLE is row-major RGBA over the whole task image and is not
 COCO RLE. Mask imports SHALL decode it, binarize the alpha channel with
-`alpha > 0`, offset by the task image's fullframe origin, and re-encode as
-COCO geometry. Mask review tasks SHALL use full-resolution task images.
+`alpha > 0`, offset by the task image's fullframe origin (recorded on the
+dispatched review task in `review_dispatch`), and re-encode as COCO geometry.
+Mask review tasks SHALL use task images at 1:1 full-resolution fullframe pixel
+scale (either a full-resolution crop or the fullframe itself, never a
+downsampled rendition).
 
 #### Scenario: Brush mask round-trips through Label Studio
 - **WHEN** stored geometry is exported as a brush mask and imported unchanged
@@ -169,6 +177,6 @@ COCO geometry. Mask review tasks SHALL use full-resolution task images.
   transpose
 
 #### Scenario: Reduced-resolution task image is rejected
-- **WHEN** a mask import references a task image whose pixel grid is not the
-  full-resolution fullframe grid
+- **WHEN** a mask import references a downsampled task image whose pixel scale
+  does not match the full-resolution fullframe 1:1
 - **THEN** the import SHALL fail rather than resample the mask

@@ -9,15 +9,16 @@ dependencies their flows need.
 ## ADDED Requirements
 
 ### Requirement: Every flow is a Prefect deployment
-Every ichthyoflow flow, including maintenance flows such as
-`replace_fullframe`, SHALL be registered as a Prefect deployment that can be
-started from the Prefect UI with validated parameters.
+Every `ichthyoflow` flow, including maintenance flows (when implemented), SHALL
+be registered as a Prefect deployment using installed-package entrypoints (no
+runtime git pull) that can be started from the Prefect UI with validated
+parameters.
 
-#### Scenario: A maintenance flow is started from the UI
-- **WHEN** an operator starts `replace_fullframe` from the Prefect UI with an
-  `ffid` and a new image reference
-- **THEN** a worker of its work pool SHALL run it, and the run SHALL appear in
-  the UI with its parameters
+#### Scenario: An ingest flow is started from the UI
+- **WHEN** an operator starts `ingest_inbox` from the Prefect UI with a valid
+  ingest config key
+- **THEN** a worker of the `cpu` work pool SHALL run it, and the run SHALL
+  appear in the UI with its parameters
 
 #### Scenario: Invalid parameters are rejected before running
 - **WHEN** a deployment is started with a malformed `ffid`
@@ -43,31 +44,33 @@ flow or its tasks, so the package imports without them.
 - **THEN** the import SHALL succeed even though sati and sam2plus are absent
 
 ### Requirement: Workers are Prefect process workers, one per pool
-Each worker SHALL be a Prefect process worker polling its image's work pool;
-flows SHALL NOT run through `flow.serve`. A worker SHALL run only the flows
-named in `ICHTHYOFLOW_FLOWS`. At start-up it SHALL fail, naming the flow and
-its extra, if a selected flow needs an extra that is not installed.
+Each worker SHALL be a Prefect process worker polling the work pool named in
+`ICHTHYOFLOW_WORK_POOL` (`cpu`, `gpu-sati`, or `gpu-sam2plus`); flows SHALL NOT
+run through `flow.serve`. At start-up, the worker SHALL verify that every extra
+required by deployments targeting its configured pool is installed, and SHALL
+exit before polling, naming the missing extra, if any is absent.
 
-#### Scenario: A sati worker serves detection only
-- **WHEN** a worker starts with `ICHTHYOFLOW_FLOWS=detect_rois`
-- **THEN** it SHALL serve `detect_rois` and no other deployment
+#### Scenario: A sati worker polls the gpu-sati pool
+- **WHEN** a `sati` worker starts with `ICHTHYOFLOW_WORK_POOL=gpu-sati`
+- **THEN** it SHALL verify the `sati` extra is installed and poll only the
+  `gpu-sati` work pool
 
 #### Scenario: A missing extra stops the worker at start-up
-- **WHEN** a CPU image starts with `ICHTHYOFLOW_FLOWS=segment_rois`
-- **THEN** the worker SHALL exit before polling, reporting that
-  `segment_rois` needs the `sam2plus` extra
+- **WHEN** a CPU image starts with `ICHTHYOFLOW_WORK_POOL=gpu-sam2plus`
+- **THEN** the worker SHALL exit before polling, reporting that `gpu-sam2plus`
+  needs the `sam2plus` extra
 
 ### Requirement: Each image has its own work pool
-Each worker image (CPU, sati, sam2plus) SHALL poll its own work pool
+Each worker image (CPU, `sati`, `sam2plus`) SHALL poll its own work pool
 (`cpu`, `gpu-sati`, `gpu-sam2plus`), and each pool SHALL have a concurrency
 limit, so GPU models do not compete for one GPU by default. All non-GPU
 flows, maintenance flows included, SHALL share the `cpu` pool. The
 registration job SHALL create the pools with limits from
-`ICHTHYOFLOW_POOL_LIMIT_CPU` (required), `ICHTHYOFLOW_POOL_LIMIT_GPU_SATI` and
-`ICHTHYOFLOW_POOL_LIMIT_GPU_SAM2PLUS` (default 1).
+`ICHTHYOFLOW_POOL_LIMIT_CPU` (required), `ICHTHYOFLOW_POOL_LIMIT_GPU_SATI`,
+and `ICHTHYOFLOW_POOL_LIMIT_GPU_SAM2PLUS` (default `1`).
 
-#### Scenario: A maintenance flow runs on the CPU pool
-- **WHEN** `replace_fullframe` is started from the UI
+#### Scenario: A CPU flow runs on the CPU pool
+- **WHEN** `prepare_inbox_ingest` is started from the UI
 - **THEN** it SHALL run on a worker polling the `cpu` pool
 
 #### Scenario: Two segmentation runs are queued
