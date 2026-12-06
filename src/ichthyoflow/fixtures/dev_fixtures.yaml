@@ -90,3 +90,11 @@ fixtures:
     import_rois: false
     optional: true
     notes: "Large ODP-1209 frame with no ROIs yet; seeded automatically when placed under FIXTURE/ODP-1209/."
+
+models:
+  - name: sam2.1_hiera_large.pt
+    source_path: models/sam2.1_hiera_large.pt
+    task: segmenter
+    framework: sam2plus
+    optional: true
+    notes: "SAM2.1 Hiera Large checkpoint for GPU segmentation; seeded automatically when placed under FIXTURE/models/."

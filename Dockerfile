@@ -40,13 +40,13 @@ COPY sati/src ./sati/src
 COPY sam2plus/pyproject.toml sam2plus/README.md ./sam2plus/
 COPY sam2plus/src ./sam2plus/src
 
-COPY ichthyoflow/pyproject.toml ichthyoflow/uv.lock ichthyoflow/README.md ichthyoflow/prefect.yaml ./ichthyoflow/
-COPY ichthyoflow/src ./ichthyoflow/src
+COPY ichthyoflow/pyproject.toml ichthyoflow/uv.lock ichthyoflow/README.md ./ichthyoflow/
 COPY ichthyoflow/docker-entrypoint.sh /usr/local/bin/ichthyoflow-entrypoint
 
 WORKDIR /workspace/ichthyoflow
 
-# Install strictly from uv.lock without dev dependencies, enabling only requested EXTRAS.
+# 1) Install all locked third-party + sibling dependencies BEFORE copying ichthyoflow/src
+#    so edits to ichthyoflow/src reuse the cached PyTorch/SAM2/Prefect layer.
 RUN set -eu; \
     EXTRA_FLAGS=""; \
     for extra in $(printf '%s' "${EXTRAS}" | tr ',' ' '); do \
@@ -54,8 +54,20 @@ RUN set -eu; \
             EXTRA_FLAGS="${EXTRA_FLAGS} --extra ${extra}"; \
         fi; \
     done; \
-    uv sync --frozen --no-dev ${EXTRA_FLAGS}; \
+    uv sync --frozen --no-dev --no-install-project ${EXTRA_FLAGS}; \
     chmod +x /usr/local/bin/ichthyoflow-entrypoint
+
+# 2) Copy ichthyoflow source and install the project offline from the cached venv.
+COPY ichthyoflow/prefect.yaml ./
+COPY ichthyoflow/src ./src
+RUN set -eu; \
+    EXTRA_FLAGS=""; \
+    for extra in $(printf '%s' "${EXTRAS}" | tr ',' ' '); do \
+        if [ -n "${extra}" ]; then \
+            EXTRA_FLAGS="${EXTRA_FLAGS} --extra ${extra}"; \
+        fi; \
+    done; \
+    uv sync --frozen --no-dev --offline ${EXTRA_FLAGS}
 
 ENTRYPOINT ["/usr/local/bin/ichthyoflow-entrypoint"]
 CMD ["worker"]

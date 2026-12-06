@@ -8,9 +8,9 @@
 
 ## 2. Stores and model cache
 
-- [ ] 2.1 Make `stores/s3.ObjectStore` implement amplify's `storage.object.ObjectStore` (`get`, `put` → `put_immutable`, `exists`, `delete`, `keys(prefix=)`); verify with moto, without importing `storage.s3`.
-- [ ] 2.2 Implement the cache store (subclass of `FilesystemStore`): temp file and rename, SHA-256 check against the model reference, `path(key)`; verify a corrupted entry is re-downloaded and two concurrent fetches never expose a partial file.
-- [ ] 2.3 Wire `CachingStore(main=S3, cache=local)` for model references under `ICHTHYOFLOW_S3_MODELS_PREFIX` (default `models/`), caching into `ICHTHYOFLOW_CACHE_DIR` with the bucket's key layout (`models/x.pt` → `$ICHTHYOFLOW_CACHE_DIR/models/x.pt`); verify a second run does not download.
+- [x] 2.1 Make `stores/s3.ObjectStore` implement amplify's `storage.object.ObjectStore` (`get`, `put` → `put_immutable`, `exists`, `delete`, `keys(prefix=)`); verify with moto, without importing `storage.s3`.
+- [x] 2.2 Implement the cache store (subclass of `FilesystemStore`): temp file and rename, SHA-256 check against the model reference, `path(key)`; verify a corrupted entry is re-downloaded and two concurrent fetches never expose a partial file.
+- [x] 2.3 Wire `CachingStore(main=S3, cache=local)` for model references under `ICHTHYOFLOW_S3_MODELS_PREFIX` (default `models/`), caching into `ICHTHYOFLOW_CACHE_DIR` with the bucket's key layout (`models/x.pt` → `$ICHTHYOFLOW_CACHE_DIR/models/x.pt`); verify a second run does not download.
 
 ## 3. Catalogue access
 

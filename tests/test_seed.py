@@ -140,3 +140,14 @@ def test_seed_dev_populates_inbox_and_catalogue_and_is_idempotent(tmp_path, monk
         assert second.roi_states_written == 0
         assert second.inbox_uploaded == []
         assert second.fullframes_registered == []
+
+        # Optional model fixture seeds idempotently once placed in source_dir/models/
+        model_file = source_dir / "models" / "sam2.1_hiera_large.pt"
+        model_file.parent.mkdir(parents=True, exist_ok=True)
+        model_file.write_bytes(b"fake-sam2-checkpoint")
+        third = seed_dev(manifest, source_dir=source_dir, rois_csv=rois_csv, settings=settings)
+        assert len(third.models_registered) == 1
+        assert third.s3_objects_written == 1
+        fourth = seed_dev(manifest, source_dir=source_dir, rois_csv=rois_csv, settings=settings)
+        assert fourth.models_registered == []
+        assert fourth.s3_objects_written == 0

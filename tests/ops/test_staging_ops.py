@@ -175,10 +175,10 @@ def test_mismatched_heightmap_shape_logs_error_skips_heightmap_and_keeps_chips(e
     assert any(FFID_MISMATCH in m and "800x600" in m and "400x300" in m for m in messages)
 
 
-def test_mask_products_are_not_implemented_yet(env):
+def test_missing_mask_geometry_raises_lookup_error(env):
     store, client, _, _ = env
     ref = _recipe(1, BoundingBox(x1=1, y1=1, x2=9, y2=9)).roi
-    with pytest.raises(NotImplementedError):
+    with pytest.raises(LookupError, match="mask_geometry"):
         materialize(
             MaterializeRequest(
                 recipes=[StagingRecipe(roi=ref, product=StagedProduct.MASK, mask_sha256="a" * 64)]

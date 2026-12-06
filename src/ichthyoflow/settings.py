@@ -138,6 +138,20 @@ class Settings:
         """Bucket-root object store (no root prefix), for inbox, inbox_done, and models."""
         return self.store_config(root_prefix="").store()
 
+    def model_cache(self) -> "ModelCache":
+        """Verified local cache for model files under ``ICHTHYOFLOW_S3_MODELS_PREFIX``."""
+        from ichthyoflow.stores.cache import ModelCache
+
+        if self.cache_dir is None:
+            raise ValueError(
+                "ICHTHYOFLOW_CACHE_DIR is required to load models through the model cache"
+            )
+        return ModelCache(
+            self.bucket_store(),
+            self.cache_dir,
+            models_prefix=self.s3_models_prefix,
+        )
+
     def ops_ledger(self, *, ensure_tables: bool = True) -> OpsLedger:
         """Operational SQL ledger for operations and Label Studio review tracking."""
         ledger = OpsLedger(self.ops_db_url)

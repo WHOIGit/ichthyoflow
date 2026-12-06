@@ -29,6 +29,7 @@ from pathlib import Path
 from typing import Any
 
 from botocore.exceptions import ClientError
+from storage.object import ObjectStore as AmplifyObjectStore
 
 SHA256_META = "sha256"  # stored as x-amz-meta-sha256
 _CHUNK = 8 * 1024 * 1024
@@ -64,8 +65,13 @@ def sha256_file(path: str | os.PathLike) -> str:
     return digest.hexdigest()
 
 
-class ObjectStore:
-    """Thin wrapper over a boto3 S3 client and one bucket."""
+class ObjectStore(AmplifyObjectStore):
+    """Thin wrapper over a boto3 S3 client and one bucket.
+
+    Implements ``amplify-storage-utils``' :class:`storage.object.ObjectStore`
+    (``get``, ``put`` -> :meth:`put_immutable`, ``exists``, ``delete``,
+    ``keys(prefix=...)``) without importing ``storage.s3``.
+    """
 
     def __init__(self, client: Any, bucket: str, *, root_prefix: str = "") -> None:
         if root_prefix and (root_prefix.startswith("/") or not root_prefix.endswith("/")):
@@ -97,7 +103,12 @@ class ObjectStore:
         return None if meta is None else meta.get(SHA256_META)
 
     def get(self, key: str) -> bytes:
-        return self.client.get_object(Bucket=self.bucket, Key=self.full_key(key))["Body"].read()
+        try:
+            return self.client.get_object(Bucket=self.bucket, Key=self.full_key(key))["Body"].read()
+        except ClientError as error:
+            if error.response["Error"]["Code"] in ("404", "NoSuchKey", "NotFound"):
+                raise KeyError(key) from error
+            raise
 
     def get_file(self, key: str, path: str | os.PathLike, *, verify: bool = True) -> Path:
         """Stream `key` to `path` (multipart download); optionally check x-amz-meta-sha256."""
@@ -129,6 +140,11 @@ class ObjectStore:
         return meta is not None and meta.get("mask-sha256") == mask_sha256
 
     # --- writes ------------------------------------------------------------------
+
+    def put(self, key: str, data: bytes) -> PutResult:
+        """Implement :meth:`storage.object.ObjectStore.put` via :meth:`put_immutable`."""
+        body = data.read() if hasattr(data, "read") else bytes(data)
+        return self.put_immutable(key, body)
 
     def put_immutable(
         self,

@@ -12,6 +12,8 @@ from enum import StrEnum
 
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
+from ichthyoflow.core.rendering import RENDERER_VERSION
+
 from .catalogue import Checksum, Identifier, RoiStateRef, S3ObjectRef
 
 
@@ -78,6 +80,7 @@ class MaterializeResult(BaseModel):
 
     model_config = ConfigDict(frozen=True)
 
+    renderer_version: int = Field(default=RENDERER_VERSION, ge=1)
     products: list[MaterializedProduct] = Field(default_factory=list)
     skipped: list[StagingRecipe] = Field(default_factory=list)
     """Recipes intentionally skipped (for example ROI heightmaps when the fullframe heightmap shape differs)."""

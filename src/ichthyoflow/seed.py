@@ -42,6 +42,8 @@ from ichthyoflow.schemas.catalogue import (
     CatalogueAction,
     CatalogueIdentity,
     FullframeRegistration,
+    ModelRegistration,
+    ModelTask,
     ProcessingProvenance,
     ProducerKind,
     RecordType,
@@ -49,7 +51,7 @@ from ichthyoflow.schemas.catalogue import (
     RoiStateRecord,
 )
 from ichthyoflow.settings import Settings
-from ichthyoflow.stores.s3 import ObjectStore, PutOutcome
+from ichthyoflow.stores.s3 import ObjectStore, PutOutcome, sha256_file
 
 SEED_PRODUCER_ID = "ichthyoflow-seed-dev"
 
@@ -102,12 +104,24 @@ class FixtureEntry(BaseModel):
         return value
 
 
+class ModelFixtureEntry(BaseModel):
+    model_config = ConfigDict(frozen=True)
+
+    name: str
+    source_path: str
+    task: ModelTask
+    framework: str
+    optional: bool = True
+    notes: str | None = None
+
+
 class FixtureManifest(BaseModel):
     model_config = ConfigDict(frozen=True)
 
     version: int = 1
     default_instrument_id: str = "whoi_keyence"
     fixtures: list[FixtureEntry] = Field(min_length=1)
+    models: list[ModelFixtureEntry] = Field(default_factory=list)
 
     def categories_present(self) -> set[FixtureCategory]:
         return {entry.category for entry in self.fixtures}
@@ -122,6 +136,8 @@ class SeedReport:
     inbox_skipped: list[str] = field(default_factory=list)
     fullframes_registered: list[str] = field(default_factory=list)
     fullframes_skipped: list[str] = field(default_factory=list)
+    models_registered: list[str] = field(default_factory=list)
+    models_skipped: list[str] = field(default_factory=list)
     s3_objects_written: int = 0
     roi_states_written: int = 0
 
@@ -131,6 +147,8 @@ class SeedReport:
             "inbox_skipped": self.inbox_skipped,
             "fullframes_registered": self.fullframes_registered,
             "fullframes_skipped": self.fullframes_skipped,
+            "models_registered": self.models_registered,
+            "models_skipped": self.models_skipped,
             "s3_objects_written": self.s3_objects_written,
             "roi_states_written": self.roi_states_written,
         }
@@ -420,6 +438,48 @@ def _seed_ingest_entry(
             report.roi_states_written += len(missing)
 
 
+def _seed_model_entry(
+    entry: ModelFixtureEntry,
+    *,
+    source_dir: Path,
+    bucket: ObjectStore,
+    models_prefix: str,
+    client: Any,
+    report: SeedReport,
+) -> None:
+    model_path = source_dir / entry.source_path
+    if not model_path.is_file():
+        if entry.optional:
+            report.models_skipped.append(f"{entry.name} (optional source absent)")
+            return
+        raise FileNotFoundError(
+            f"model fixture {entry.name!r}: could not locate {entry.source_path!r} in {source_dir}"
+        )
+
+    s3_key = f"{models_prefix}{entry.name}"
+    digest = sha256_file(model_path)
+    if bucket.head_sha256(s3_key) is None:
+        res = bucket.put_immutable_file(s3_key, model_path, content_type="application/octet-stream")
+        if res.outcome is PutOutcome.WRITTEN:
+            report.s3_objects_written += 1
+
+    if client.get_model(digest) is None:
+        client.register_model(
+            ModelRegistration(
+                name=entry.name,
+                sha256=digest,
+                size_bytes=model_path.stat().st_size,
+                s3_key=s3_key,
+                task=entry.task,
+                framework=entry.framework,
+                notes=entry.notes,
+            )
+        )
+        report.models_registered.append(f"{entry.name} ({digest[:12]})")
+    else:
+        report.models_skipped.append(f"{entry.name} ({digest[:12]})")
+
+
 def seed_dev(
     manifest: FixtureManifest,
     *,
@@ -437,6 +497,15 @@ def seed_dev(
 
     report = SeedReport()
     with cfg.catalogue_client() as client:
+        for model_entry in manifest.models:
+            _seed_model_entry(
+                model_entry,
+                source_dir=source_dir,
+                bucket=bucket,
+                models_prefix=cfg.s3_models_prefix,
+                client=client,
+                report=report,
+            )
         for entry in manifest.fixtures:
             if entry.delivery is FixtureDelivery.INBOX:
                 _seed_inbox_entry(
