@@ -1480,7 +1480,7 @@ wheels = [
 [[package]]
 name = "honbu"
 version = "0.1.0.dev0"
-source = { git = "https://github.com/WHOIGit/honbu.git#0d4aa059220d8ec4895abfa2db95cf020c1a6653" }
+source = { git = "https://github.com/WHOIGit/honbu.git#14fdbfd173e174d3a10e65b78bdb834d566cda3e" }
 dependencies = [
     { name = "coolname" },
     { name = "hydra-core" },
@@ -4458,7 +4458,7 @@ requires-dist = [
     { name = "scikit-image", marker = "extra == 'synth'", specifier = ">=0.24" },
     { name = "shapely", specifier = ">=2.0" },
     { name = "typer", specifier = ">=0.12" },
-    { name = "ultralytics", marker = "extra == 'ultralytics'", specifier = ">=8.3,<9" },
+    { name = "ultralytics", marker = "extra == 'ultralytics'", specifier = ">=8.4.102,<9" },
 ]
 provides-extras = ["ultralytics", "synth", "render", "dev"]
 

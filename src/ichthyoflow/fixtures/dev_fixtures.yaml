@@ -92,6 +92,13 @@ fixtures:
     notes: "Large ODP-1209 frame with no ROIs yet; seeded automatically when placed under FIXTURE/ODP-1209/."
 
 models:
+  - name: best.a5b2fe.pt
+    source_path: models/best.a5b2fe.pt
+    task: detector
+    framework: sati
+    optional: true
+    notes: "SATI Ichthyolith Standard YOLO26s detector checkpoint; seeded automatically when placed under FIXTURE/models/."
+
   - name: sam2.1_hiera_large.pt
     source_path: models/sam2.1_hiera_large.pt
     task: segmenter
