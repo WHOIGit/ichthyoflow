@@ -151,7 +151,11 @@ def _norm_rgb(value: Any) -> list[int]:
     raise ValueError(f"padding_fill must be a color string or RGB triple, got {value!r}")
 
 
-def resolve_sam2plus_options(options: Mapping[str, Any] | None = None) -> dict[str, Any]:
+def resolve_sam2plus_options(
+    options: Mapping[str, Any] | None = None,
+    *,
+    sam2_config: str | None = None,
+) -> dict[str, Any]:
     """Resolve segmentation options to canonical form with explicit pipeline defaults.
 
     Pipeline defaults (spec): ``patch_size=[1024, 1024]``, ``mask_size_threshold=1``,
@@ -159,11 +163,28 @@ def resolve_sam2plus_options(options: Mapping[str, Any] | None = None) -> dict[s
     ``fullframe_resize=None``.
     """
     raw = dict(options or {})
-    allowed_top = {"fullframe_resize", "subpatching", "postprocess", "multimask_output", "patch_size",
-                   "mask_size_threshold", "fill_holes", "margin", "margin_mode"}
+    allowed_top = {
+        "fullframe_resize",
+        "subpatching",
+        "postprocess",
+        "multimask_output",
+        "patch_size",
+        "mask_size_threshold",
+        "fill_holes",
+        "margin",
+        "margin_mode",
+        "sam2_config",
+    }
     unknown = set(raw) - allowed_top
     if unknown:
         raise ValueError(f"unknown sam2plus options: {sorted(unknown)}")
+
+    cfg_raw = sam2_config if sam2_config is not None else raw.get("sam2_config")
+    resolved_sam2_config: str | None = None
+    if cfg_raw is not None:
+        if not isinstance(cfg_raw, str) or not cfg_raw.strip():
+            raise ValueError(f"sam2_config must be a non-empty string, got {cfg_raw!r}")
+        resolved_sam2_config = cfg_raw.strip()
 
     # Support either nested sam2plus shape or flat convenience overrides.
     sub_in = raw.get("subpatching", {})
@@ -207,22 +228,27 @@ def resolve_sam2plus_options(options: Mapping[str, Any] | None = None) -> dict[s
     resize = raw.get("fullframe_resize", None)
     if resize is not None:
         if isinstance(resize, int) and not isinstance(resize, bool):
-            resize = [resize, resize]
+            resize = _norm_pair(resize, "fullframe_resize")
         elif isinstance(resize, (list, tuple)) and len(resize) == 2:
             resize = _norm_pair(resize, "fullframe_resize")
         elif isinstance(resize, float):
             if not math.isfinite(resize) or resize <= 0.0 or resize > 1.0:
                 raise ValueError("fullframe_resize float scale must be in (0, 1]")
-            resize = _canonicalize_value(resize)
+            # Keep scale as float (never canonicalize 1.0 -> int 1, which sam2plus
+            # would interpret as a 1x1 pixel target size).
+            resize = float(resize)
         else:
             raise ValueError(f"invalid fullframe_resize: {resize!r}")
 
-    return {
+    out: dict[str, Any] = {
         "fullframe_resize": resize,
         "multimask_output": bool(raw.get("multimask_output", False)),
         "subpatching": sub_resolved,
         "postprocess": post_resolved,
     }
+    if resolved_sam2_config is not None:
+        out["sam2_config"] = resolved_sam2_config
+    return out
 
 
 _SATI_EDGE_FUSION_MODES = frozenset({"weighted_mean", "weighted_median", "best_single"})

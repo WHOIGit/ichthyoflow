@@ -112,6 +112,31 @@ def test_reimport_is_idempotent(env):
         assert len(client.index_rows(RecordType.ROI_STATE, ffid=FFID)) == 4
 
 
+def test_reimport_with_changed_box_is_rejected_before_writing(env):
+    settings, rois_csv = env
+    import_catalogue_rois(FFID, rois_csv)
+
+    # Edit ROI 1's x1 coordinate while keeping the same ROI numbers
+    lines = rois_csv.read_text(encoding="utf-8").splitlines()
+    edited = []
+    for line in lines:
+        if f"{FFID}__roi00001" in line:
+            parts = line.split(",")
+            parts[4] = "15"  # was 10
+            line = ",".join(parts)
+        edited.append(line)
+    rois_csv.write_text("\n".join(edited) + "\n", encoding="utf-8")
+
+    with pytest.raises(RuntimeError, match="changed since initial import"):
+        import_catalogue_rois(FFID, rois_csv)
+
+    with settings.catalogue_client() as client:
+        rows = client.index_rows(RecordType.ROI_STATE, ffid=FFID)
+        assert len(rows) == 4
+        roi1 = next(r for r in rows if r.roiid == f"{FFID}__roi00001")
+        assert roi1.x1 == 10
+
+
 def test_annotated_render_includes_drafts(env):
     settings, rois_csv = env
     import_catalogue_rois(FFID, rois_csv)

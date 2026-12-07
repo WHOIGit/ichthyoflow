@@ -72,6 +72,17 @@ def read_catalogue_rois(rois_csv: Path, ffid: str) -> list[CatalogueRoi]:
     ]
 
 
+def _rois_digest(rois: list[CatalogueRoi]) -> str:
+    """Canonical SHA-256 of the ROI rows being imported for one FFID."""
+    h = hashlib.sha256()
+    for r in sorted(rois, key=lambda item: (item.roiid, item.objid)):
+        h.update(
+            f"{r.roiid}|{r.objid}|{r.roi_class.value}|"
+            f"{r.bbox.x1},{r.bbox.y1},{r.bbox.x2},{r.bbox.y2}\n".encode("utf-8")
+        )
+    return h.hexdigest()
+
+
 @task
 def commit_catalogue_rois(
     ffid: str, rois: list[CatalogueRoi], source_sha256: str
@@ -81,6 +92,7 @@ def commit_catalogue_rois(
     parse_ffid(ffid)
     settings = Settings.from_env()
     ledger = settings.ops_ledger()
+    rois_sha256 = _rois_digest(rois)
     op = ledger.begin_operation(
         f"{OP_KIND}:{ffid}",
         kind=OP_KIND,
@@ -89,11 +101,25 @@ def commit_catalogue_rois(
             "revision_prefix": f"import-{uuid.uuid4().hex[:8]}",
             "recorded_at": datetime.now(timezone.utc).isoformat(),
             "source_sha256": source_sha256,
+            "rois_sha256": rois_sha256,
             "prefect_flow_run_id": flow_run.id,
             "prefect_task_run_id": task_run.id,
         },
     )
     try:
+        recorded_rois_sha = op.detail.get("rois_sha256")
+        if recorded_rois_sha is not None and recorded_rois_sha != rois_sha256:
+            raise RuntimeError(
+                f"{ffid}: import source ROI rows changed since initial import "
+                f"(recorded {recorded_rois_sha[:12]}, got {rois_sha256[:12]}); "
+                "refusing to reuse revision_ids — use a review/correction flow instead"
+            )
+        if recorded_rois_sha is None and op.detail.get("source_sha256") != source_sha256:
+            raise RuntimeError(
+                f"{ffid}: import source checksum changed since initial import; "
+                "refusing to reuse revision_ids — use a review/correction flow instead"
+            )
+
         prefix = op.detail["revision_prefix"]
         recorded_at = datetime.fromisoformat(op.detail["recorded_at"])
         stored_flow_run_id = op.detail.get("prefect_flow_run_id")

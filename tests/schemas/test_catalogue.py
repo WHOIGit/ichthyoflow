@@ -21,11 +21,11 @@ from ichthyoflow.schemas.catalogue import (
 
 def identity() -> CatalogueIdentity:
     return CatalogueIdentity(
-        site="whoi",
-        ssid="whoi_sample_N1of2",
-        ffid="whoi_sample_N1of2_Z200_v1",
-        roiid="whoi_sample_N1of2_Z200_v1_0042",
-        objid="whoi_sample_N1of2_0042",
+        site="TN449-3GC",
+        ssid="TN449-3GC__104-106cm__N1of1",
+        ffid="TN449-3GC__104-106cm__N1of1_Z200",
+        roiid="TN449-3GC__104-106cm__N1of1_Z200__roi00042",
+        objid="TN449-3GC__104-106cm__N1of1__obj00042",
     )
 
 
@@ -53,17 +53,18 @@ def test_canonical_catalogue_record_validates() -> None:
         bbox=BoundingBox(x1=9814, y1=960, x2=10197, y2=1288),
     )
 
-    assert record.identity.objid == "whoi_sample_N1of2_0042"
+    assert record.identity.objid == "TN449-3GC__104-106cm__N1of1__obj00042"
     assert record.mark == 0
 
 
 @pytest.mark.parametrize(
     ("field", "value"),
     [
+        ("site", "ODP-1260"),
         ("ssid", "whoi/sample_N1of2"),
-        ("ffid", "other_sample_N1of2_Z200_v1"),
-        ("roiid", "whoi_sample_N1of2_Z200_v1 bad"),
-        ("objid", "other_sample_N1of2_0042"),
+        ("ffid", "other__104-106cm__N1of1_Z200"),
+        ("roiid", "TN449-3GC__104-106cm__N1of1_Z200__roi00042 bad"),
+        ("objid", "other__104-106cm__N1of1__obj00042"),
     ],
 )
 def test_malformed_identifier_or_lineage_is_rejected(field: str, value: str) -> None:

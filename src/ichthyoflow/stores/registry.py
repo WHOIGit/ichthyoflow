@@ -186,6 +186,16 @@ class OpsLedger:
         with self.session() as s:
             return s.get(Operation, op_id)
 
+    def update_operation_detail(self, op_id: str, updates: dict[str, Any]) -> Operation:
+        """Merge ``updates`` into an existing operation's JSON ``detail`` durably."""
+        with self.session() as s:
+            op = s.get(Operation, op_id)
+            if op is None:
+                raise KeyError(op_id)
+            op.detail = {**(op.detail or {}), **updates}
+            op.updated_at = _now()
+            return op
+
     def complete_operation(self, op_id: str) -> None:
         self._set_status(op_id, OperationStatus.COMPLETE, None)
 

@@ -557,3 +557,152 @@ def test_detect_rois_rejects_invalid_inputs_and_bad_checkpoints_without_retrying
         )
     with pytest.raises(CheckpointContractError):
         detect_rois(ffid=FFID, model_ref=native_ref, render_annotated=False)
+
+
+def test_detect_rois_autoverify_recovers_after_numbering_commit_with_mask_carryover(
+    env, monkeypatch: pytest.MonkeyPatch
+):
+    from ichthyoflow.core.ids import draft_id
+    from ichthyoflow.core.masks import from_bitmap
+    from ichthyoflow.schemas.catalogue import (
+        CatalogueAction,
+        DraftIdentity,
+        MaskStateRecord,
+        ProcessingProvenance,
+        ProducerKind,
+        RoiClass,
+        RoiStateRecord,
+        RoiStateRef,
+    )
+    from ichthyoflow.stores.catalogue import put_geometry
+    from ichthyolith_db.client import IchthyolithImprovClient
+
+    settings, model_ref, _tmp = env
+
+    # Seed an existing HUMAN active draft with a mask (so detection leaves it active for
+    # auto-verify numbering + mask carry-over), alongside a new detection that becomes a second draft.
+    existing_box = BoundingBox(x1=100, y1=100, x2=260, y2=220)
+    existing_draft = draft_id(FFID, existing_box)
+    draft_ident = DraftIdentity(site=SITE, ssid=SSID, ffid=FFID, draft_id=existing_draft)
+    bmp = np.ones((40, 40), dtype=bool)
+    geom = from_bitmap(FFID, bmp, origin=(120, 120))
+    with settings.catalogue_client() as client:
+        alloc = client.write_roi_state(
+            RoiStateRecord(
+                identity=draft_ident,
+                action=CatalogueAction.CREATED,
+                roi_class=RoiClass.TOOTH,
+                bbox=existing_box,
+                provenance=ProcessingProvenance(
+                    producer_kind=ProducerKind.HUMAN,
+                    producer_id="prior-reviewer",
+                    revision_id="prior-draft-1",
+                    recorded_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+                ),
+            )
+        )
+        put_geometry(client, geom, site=SITE, ssid=SSID)
+        client.write_mask_state(
+            MaskStateRecord(
+                roi=RoiStateRef(
+                    identity=draft_ident,
+                    roi_revision_id="prior-draft-1",
+                    roi_mark=int(alloc.mark or 0),
+                    bbox=existing_box,
+                ),
+                objid=None,
+                mask_sha256=geom.mask_sha256,
+                provenance=ProcessingProvenance(
+                    producer_kind=ProducerKind.INFERENCE,
+                    producer_id="sam2plus",
+                    revision_id="prior-draft-mask-1",
+                    recorded_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+                ),
+            )
+        )
+
+    # Detector emits one new box (lifted from slice space) -> becomes a second draft before numbering.
+    monkeypatch.setattr(
+        det_mod,
+        "_TEST_BACKEND_FACTORY",
+        lambda _ckpt, _dev: _DeterministicBackend(
+            [
+                SliceDetection(bbox_xyxy=(140.0, 100.0, 220.0, 180.0), score=0.92, class_id=0),
+            ]
+        ),
+    )
+
+    orig_write = IchthyolithImprovClient.write_roi_states
+    write_calls = {"n": 0}
+
+    def flaky_write(self, records):
+        write_calls["n"] += 1
+        result = orig_write(self, records)
+        # Call 1 = detection writes; Call 2 = numbering + draft retirement.
+        # Inject lost response right after call 2 commits, BEFORE mask carry-over!
+        if write_calls["n"] == 2:
+            raise RuntimeError("lost response immediately after numbering committed")
+        return result
+
+    with patch.object(IchthyolithImprovClient, "write_roi_states", flaky_write):
+        out = detect_rois(
+            ffid=FFID, model_ref=model_ref, auto_verify=True, render_annotated=False
+        )
+
+    assert write_calls["n"] == 3, "call 1=det, call 2=numbering (lost resp), call 3=numbering replay"
+    assert len(out["auto_verified_roiids"]) == 2
+    with settings.catalogue_client() as client:
+        current = client.current_roi_states(FFID)
+        assert set(current) == set(out["auto_verified_roiids"])
+        # Find the numbered ROI corresponding to existing_box and confirm its mask carried over.
+        carried_roi = next(
+            eid for eid, row in current.items() if row.x1 == existing_box.x1 and row.y1 == existing_box.y1
+        )
+        carried_masks = client.current_mask_states(carried_roi)
+        assert len(carried_masks) == 1
+        assert carried_masks[0].mask_sha256 == geom.mask_sha256
+
+
+def test_detect_rois_records_commit_versions_and_runtime_provenance(
+    env, monkeypatch: pytest.MonkeyPatch
+):
+    from ichthyoflow.schemas.catalogue import RecordType
+
+    settings, model_ref, _tmp = env
+    monkeypatch.setattr(
+        det_mod,
+        "_TEST_BACKEND_FACTORY",
+        lambda _ckpt, _dev: _DeterministicBackend(
+            [SliceDetection(bbox_xyxy=(100.0, 100.0, 260.0, 220.0), score=0.9, class_id=0)]
+        ),
+    )
+    monkeypatch.setenv("ICHTHYOFLOW_COMMIT", "1111222233334444")
+    monkeypatch.setenv("SATI_COMMIT", "5555666677778888")
+
+    out1 = detect_rois(
+        ffid=FFID,
+        model_ref=model_ref,
+        batch_size=8,
+        device="cpu",
+        render_annotated=False,
+    )
+    assert "+g111122223333" in out1["tool_versions"]["ichthyoflow"]
+    assert "+g555566667777" in out1["tool_versions"]["sati"]
+    assert out1["device"] == "cpu"
+    assert out1["batch_size"] == 8
+
+    with settings.catalogue_client() as client:
+        (draft_ent,) = client.current_roi_states(FFID)
+        envs = client.provenance(draft_ent, kind=RecordType.ROI_STATE)
+        assert len(envs) == 1
+        assert envs[0]["data"]["options"]["runtime"] == {"device": "cpu", "batch_size": 8}
+
+    monkeypatch.setenv("SATI_COMMIT", "9999aaaabbbbcccc")
+    out2 = detect_rois(
+        ffid=FFID,
+        model_ref=model_ref,
+        batch_size=8,
+        device="cpu",
+        render_annotated=False,
+    )
+    assert out2["recipe_identity"] != out1["recipe_identity"]

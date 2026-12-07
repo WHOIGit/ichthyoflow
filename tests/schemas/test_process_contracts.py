@@ -33,11 +33,11 @@ from ichthyoflow.schemas.staging import MaterializeRequest, StagedProduct, Stagi
 
 def identity() -> CatalogueIdentity:
     return CatalogueIdentity(
-        site="whoi",
-        ssid="whoi_sample_N1of2",
-        ffid="whoi_sample_N1of2_Z200_v1",
-        roiid="whoi_sample_N1of2_Z200_v1_0042",
-        objid="whoi_sample_N1of2_0042",
+        site="TN449-3GC",
+        ssid="TN449-3GC__104-106cm__N1of1",
+        ffid="TN449-3GC__104-106cm__N1of1_Z200",
+        roiid="TN449-3GC__104-106cm__N1of1_Z200__roi00042",
+        objid="TN449-3GC__104-106cm__N1of1__obj00042",
     )
 
 
@@ -235,11 +235,11 @@ def test_inbox_ingest_config_validates_ready_and_skip() -> None:
 
 def test_materialize_request_batches_by_ffid() -> None:
     other = CatalogueIdentity(
-        site="whoi",
-        ssid="whoi_sample_N1of2",
-        ffid="whoi_sample_N1of2_Z150_v1",
-        roiid="whoi_sample_N1of2_Z150_v1_0007",
-        objid="whoi_sample_N1of2_0042",
+        site="TN449-3GC",
+        ssid="TN449-3GC__104-106cm__N1of1",
+        ffid="TN449-3GC__104-106cm__N1of1_Z150",
+        roiid="TN449-3GC__104-106cm__N1of1_Z150__roi00007",
+        objid="TN449-3GC__104-106cm__N1of1__obj00042",
     )
     request = MaterializeRequest(
         recipes=[

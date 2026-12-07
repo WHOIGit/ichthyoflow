@@ -373,3 +373,247 @@ def test_segment_rois_rejects_invalid_inputs_before_io(env):
             ffid=FFID,
             model_ref=ModelRef(name="sam2.1_hiera_large.pt", sha256="f" * 64),
         )
+
+
+def test_fullframe_resize_preserves_scale_vs_pixel_size_semantics():
+    import json
+    from sam2plus.cropper import resolve_resize_target
+    from ichthyoflow.core.recipes import resolve_sam2plus_options
+
+    orig = (1200, 1000)
+
+    # 1.0 (scale) keeps full dimensions — even after JSON round-tripping
+    res_one = resolve_sam2plus_options({"fullframe_resize": 1.0})
+    assert isinstance(res_one["fullframe_resize"], float) and res_one["fullframe_resize"] == 1.0
+    opts_one = seg_mod._build_sam2plus_options(res_one)
+    assert resolve_resize_target(opts_one.fullframe_resize, orig) == (1200, 1000)
+    opts_one_rt = seg_mod._build_sam2plus_options(json.loads(json.dumps({"fullframe_resize": 1, **{k: v for k, v in res_one.items() if k != "fullframe_resize"}})))
+    assert resolve_resize_target(opts_one_rt.fullframe_resize, orig) == (1200, 1000)
+
+    # 0.5 (scale) halves dimensions
+    res_half = resolve_sam2plus_options({"fullframe_resize": 0.5})
+    opts_half = seg_mod._build_sam2plus_options(res_half)
+    assert resolve_resize_target(opts_half.fullframe_resize, orig) == (600, 500)
+
+    # [1, 1] or integer 1 (explicit pixel size) produces (1, 1)
+    res_pair = resolve_sam2plus_options({"fullframe_resize": [1, 1]})
+    res_int = resolve_sam2plus_options({"fullframe_resize": 1})
+    assert res_pair["fullframe_resize"] == [1, 1]
+    assert res_int["fullframe_resize"] == [1, 1]
+    opts_pair = seg_mod._build_sam2plus_options(res_pair)
+    assert resolve_resize_target(opts_pair.fullframe_resize, orig) == (1, 1)
+
+
+def test_segment_rois_provenance_config_versions_and_rerun_distinction(
+    env, monkeypatch: pytest.MonkeyPatch
+):
+    settings, model_ref = env
+    roi_ident = CatalogueIdentity(
+        site=SITE, ssid=SSID, ffid=FFID, roiid=f"{FFID}__roi00001", objid=f"{SSID}__obj00001"
+    )
+    with settings.catalogue_client() as client:
+        client.write_roi_state(
+            RoiStateRecord(
+                identity=roi_ident,
+                action=CatalogueAction.CREATED,
+                roi_class=RoiClass.TOOTH,
+                bbox=BoundingBox(x1=50, y1=50, x2=150, y2=130),
+                provenance=ProcessingProvenance(
+                    producer_kind=ProducerKind.HUMAN,
+                    producer_id="reviewer",
+                    revision_id="roi-prov-1",
+                    recorded_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+                ),
+            )
+        )
+
+    calls = 0
+
+    def fake_factory(cfg, ckpt, *, device="cpu", expected_sha256=None):
+        nonlocal calls
+        calls += 1
+        return Segmenter(
+            cfg, ckpt, device=device, expected_sha256=expected_sha256, _predictor=_FakeSAM2Predictor()
+        )
+
+    monkeypatch.setattr(seg_mod, "_TEST_SEGMENTER_FACTORY", fake_factory)
+    monkeypatch.setenv("ICHTHYOFLOW_COMMIT", "aaaa111122223333")
+    monkeypatch.setenv("SAM2PLUS_COMMIT", "bbbb444455556666")
+
+    out1 = segment_rois(
+        ffid=FFID,
+        model_ref=model_ref,
+        sam2_config="configs/sam2.1/sam2.1_hiera_l.yaml",
+        device="cpu",
+        render_annotated=False,
+    )
+    assert calls == 1
+    assert out1["sam2_config"] == "configs/sam2.1/sam2.1_hiera_l.yaml"
+    assert out1["device"] == "cpu"
+    assert "+gaaaa11112222" in out1["tool_versions"]["ichthyoflow"]
+    assert "+gbbbb44445555" in out1["tool_versions"]["sam2plus"]
+
+    # Stored provenance envelope retains sam2_config and runtime device.
+    with settings.catalogue_client() as client:
+        envs = client.provenance(roi_ident.roiid, kind=RecordType.MASK_STATE)
+        assert len(envs) == 1
+        opts = envs[0]["data"]["options"]
+        assert opts["sam2_config"] == "configs/sam2.1/sam2.1_hiera_l.yaml"
+        assert opts["runtime"] == {
+            "sam2_config": "configs/sam2.1/sam2.1_hiera_l.yaml",
+            "device": "cpu",
+        }
+
+    # Re-running the exact same completed recipe skips redundant inference cleanly.
+    out_repeat = segment_rois(
+        ffid=FFID,
+        model_ref=model_ref,
+        sam2_config="configs/sam2.1/sam2.1_hiera_l.yaml",
+        device="cpu",
+        render_annotated=False,
+    )
+    assert calls == 1
+    assert out_repeat.get("reused_completed_op") is True
+
+    # Changing sam2_config changes parameter hash and allocates a fresh revision/mark.
+    out_cfg2 = segment_rois(
+        ffid=FFID,
+        model_ref=model_ref,
+        sam2_config="configs/sam2.1/sam2.1_hiera_l_alt.yaml",
+        device="cpu",
+        render_annotated=False,
+    )
+    assert calls == 2
+    assert out_cfg2["inference_parameter_hash"] != out1["inference_parameter_hash"]
+    assert out_cfg2["allocated_marks"][0]["mark"] == 1
+
+    # Changing software build commit changes recipe_identity and allocates a fresh revision/mark.
+    monkeypatch.setenv("SAM2PLUS_COMMIT", "cccc777788889999")
+    out_build2 = segment_rois(
+        ffid=FFID,
+        model_ref=model_ref,
+        sam2_config="configs/sam2.1/sam2.1_hiera_l.yaml",
+        device="cpu",
+        render_annotated=False,
+    )
+    assert calls == 3
+    assert out_build2["recipe_identity"] != out1["recipe_identity"]
+    assert out_build2["allocated_marks"][0]["mark"] == 2
+
+
+def test_segment_rois_retries_failed_targets_keeps_empty_terminal_and_repairs_render(
+    env, monkeypatch: pytest.MonkeyPatch
+):
+    from ichthyoflow.stores.registry import OperationStatus
+
+    settings, model_ref = env
+    boxes = [
+        BoundingBox(x1=40, y1=40, x2=120, y2=100),   # roi 1 (width 80): succeeds on run 1
+        BoundingBox(x1=200, y1=40, x2=290, y2=100),  # roi 2 (width 90): valid empty mask (terminal)
+        BoundingBox(x1=360, y1=40, x2=460, y2=100),  # roi 3 (width 100): fails on run 1, succeeds on run 2
+    ]
+    roi_records = [
+        RoiStateRecord(
+            identity=CatalogueIdentity(
+                site=SITE,
+                ssid=SSID,
+                ffid=FFID,
+                roiid=f"{FFID}__roi{n:05d}",
+                objid=f"{SSID}__obj{n:05d}",
+            ),
+            action=CatalogueAction.CREATED,
+            roi_class=RoiClass.TOOTH,
+            bbox=box,
+            provenance=ProcessingProvenance(
+                producer_kind=ProducerKind.HUMAN,
+                producer_id="reviewer",
+                revision_id=f"roi-retry-{n:05d}",
+                recorded_at=datetime(2026, 1, 2, tzinfo=timezone.utc),
+            ),
+        )
+        for n, box in enumerate(boxes, start=1)
+    ]
+    with settings.catalogue_client() as client:
+        client.write_roi_states(roi_records)
+
+    fail_roi3 = {"enabled": True}
+    predict_widths_seen: list[int] = []
+
+    class _SelectivePredictor(_FakeSAM2Predictor):
+        def predict(self, *, point_coords=None, point_labels=None, box=None, multimask_output=False):
+            assert box is not None
+            b = tuple(int(round(v)) for v in box)
+            box_w = b[2] - b[0]
+            predict_widths_seen.append(box_w)
+            h, w = self._shape
+            # ROI 2 (width 90) returns an all-false (empty) mask
+            if box_w == 90:
+                return np.zeros((1, h, w), dtype=bool), np.array([0.1], dtype=np.float32), None
+            # ROI 3 (width 100) raises during run 1 to produce OutcomeStatus.FAILED
+            if box_w == 100 and fail_roi3["enabled"]:
+                raise RuntimeError("transient CUDA OOM on ROI 3")
+            return super().predict(
+                point_coords=point_coords,
+                point_labels=point_labels,
+                box=box,
+                multimask_output=multimask_output,
+            )
+
+    monkeypatch.setattr(
+        seg_mod,
+        "_TEST_SEGMENTER_FACTORY",
+        lambda cfg, ckpt, *, device="cpu", expected_sha256=None: Segmenter(
+            cfg, ckpt, device=device, expected_sha256=expected_sha256, _predictor=_SelectivePredictor()
+        ),
+    )
+
+    # Run 1: ROI 1 writes mask, ROI 2 is validly empty, ROI 3 fails -> op must NOT be marked COMPLETE.
+    out1 = segment_rois(ffid=FFID, model_ref=model_ref, device="cpu", render_annotated=False)
+    assert out1["masks_written"] == 1
+    assert out1["masks_empty"] == 1
+    assert out1["masks_failed"] == 1
+    assert f"{FFID}__roi00003" in out1["failed_reasons"]
+    op1 = settings.ops_ledger().get_operation(out1["op_id"])
+    assert op1 is not None and op1.status == OperationStatus.FAILED
+
+    # Run 2 (identical request after predictor recovers): retries ONLY ROI 3 (skips ROI 1 & empty ROI 2),
+    # and simulates render_annotated_task failing before completing the flow.
+    fail_roi3["enabled"] = False
+    predict_widths_seen.clear()
+    render_calls = {"n": 0}
+    orig_render = seg_mod.render_annotated_task
+
+    def flaky_render(target_ffid: str):
+        render_calls["n"] += 1
+        if render_calls["n"] == 1:
+            raise RuntimeError("transient S3 error during render")
+        return orig_render(target_ffid)
+
+    monkeypatch.setattr(seg_mod, "render_annotated_task", flaky_render)
+    with pytest.raises(RuntimeError, match="transient S3 error during render"):
+        segment_rois(ffid=FFID, model_ref=model_ref, device="cpu", render_annotated=True)
+
+    # Predictor ran ONLY for the previously failed ROI 3 (width 100)!
+    assert predict_widths_seen == [100]
+    op2 = settings.ops_ledger().get_operation(out1["op_id"])
+    assert op2 is not None and op2.status == OperationStatus.COMPLETE
+    assert op2.detail["annotated_rendered"] is False
+    with settings.catalogue_client() as client:
+        assert len(client.current_mask_states(f"{FFID}__roi00001")) == 1
+        assert len(client.current_mask_states(f"{FFID}__roi00002")) == 0
+        assert len(client.current_mask_states(f"{FFID}__roi00003")) == 1
+
+    # Run 3 (identical rerun): reuses completed segmentation (0 predictor calls) AND repairs the render!
+    predict_widths_seen.clear()
+    out3 = segment_rois(ffid=FFID, model_ref=model_ref, device="cpu", render_annotated=True)
+    assert predict_widths_seen == []
+    assert out3.get("reused_completed_op") is True
+    assert out3["annotated_key"] == keys.fullframe_annotated(SITE, FFID)
+    assert render_calls["n"] == 2
+    assert settings.store().exists(out3["annotated_key"])
+
+    # Run 4: segmentation AND render both already done -> no-op.
+    out4 = segment_rois(ffid=FFID, model_ref=model_ref, device="cpu", render_annotated=True)
+    assert out4.get("reused_completed_op") is True
+    assert out4["annotated_key"] is None
+    assert render_calls["n"] == 2

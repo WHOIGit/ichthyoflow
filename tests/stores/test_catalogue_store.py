@@ -164,7 +164,8 @@ def test_mask_geometry_and_mask_state_through_service(registered_catalogue):
     assert put_geometry(registered_catalogue, geom, site=SITE, ssid=SSID) is False
     assert get_geometry(registered_catalogue, geom.mask_sha256) == geom
 
-    ref = RoiStateRef(identity=IDENTITY, roi_revision_id="rev-1", roi_mark=0, bbox=BOX)
+    roi_alloc = registered_catalogue.write_roi_state(_roi_state("rev-1"))
+    ref = RoiStateRef(identity=IDENTITY, roi_revision_id="rev-1", roi_mark=int(roi_alloc.mark or 0), bbox=BOX)
     m1 = registered_catalogue.write_mask_state(
         MaskStateRecord(roi=ref, mask_sha256=geom.mask_sha256, provenance=_prov("m-1"))
     )

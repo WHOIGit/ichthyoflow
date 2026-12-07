@@ -10,11 +10,17 @@
 FROM python:3.12-slim
 
 ARG EXTRAS=""
+ARG ICHTHYOFLOW_COMMIT=""
+ARG SAM2PLUS_COMMIT=""
+ARG SATI_COMMIT=""
 
 ENV UV_PYTHON_DOWNLOADS=never \
     UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     PYTHONUNBUFFERED=1 \
+    ICHTHYOFLOW_COMMIT="${ICHTHYOFLOW_COMMIT}" \
+    SAM2PLUS_COMMIT="${SAM2PLUS_COMMIT}" \
+    SATI_COMMIT="${SATI_COMMIT}" \
     PATH="/workspace/ichthyoflow/.venv/bin:/usr/local/bin:/usr/bin:/bin"
 
 # System libraries needed for pillow, pycocotools, git-based deps, and opencv (for GPU extras).

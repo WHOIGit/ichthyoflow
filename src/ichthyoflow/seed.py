@@ -458,10 +458,9 @@ def _seed_model_entry(
 
     s3_key = f"{models_prefix}{entry.name}"
     digest = sha256_file(model_path)
-    if bucket.head_sha256(s3_key) is None:
-        res = bucket.put_immutable_file(s3_key, model_path, content_type="application/octet-stream")
-        if res.outcome is PutOutcome.WRITTEN:
-            report.s3_objects_written += 1
+    res = bucket.put_immutable_file(s3_key, model_path, content_type="application/octet-stream")
+    if res.outcome is PutOutcome.WRITTEN:
+        report.s3_objects_written += 1
 
     if client.get_model(digest) is None:
         client.register_model(

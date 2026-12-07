@@ -23,6 +23,8 @@ from __future__ import annotations
 
 import hashlib
 import importlib.metadata
+import os
+import subprocess
 import tempfile
 import uuid
 from collections.abc import Callable, Sequence
@@ -56,6 +58,7 @@ from ichthyoflow.schemas.catalogue import (
 )
 from ichthyoflow.settings import Settings
 from ichthyoflow.stores.catalogue import geometry_to_row, require_fullframe
+from ichthyoflow.stores.registry import OperationStatus
 
 Image.MAX_IMAGE_PIXELS = None
 
@@ -98,11 +101,34 @@ def infer_sam2_config(model_name: str) -> str:
     )
 
 
+def _git_short_commit(repo_dir: Path) -> str | None:
+    if not (repo_dir / ".git").exists():
+        return None
+    try:
+        out = subprocess.check_output(
+            ["git", "-C", str(repo_dir), "rev-parse", "--short=12", "HEAD"],
+            stderr=subprocess.DEVNULL,
+            text=True,
+            timeout=2,
+        ).strip()
+    except Exception:
+        return None
+    return out or None
+
+
 def _ichthyoflow_version() -> str:
     try:
-        return importlib.metadata.version("ichthyoflow")
+        base = importlib.metadata.version("ichthyoflow")
     except importlib.metadata.PackageNotFoundError:
-        return "0.0.0"
+        base = "0.0.0"
+    if "+" in base:
+        return base
+    commit = (os.environ.get("ICHTHYOFLOW_COMMIT") or "").strip()
+    if not commit:
+        commit = _git_short_commit(Path(__file__).resolve().parents[3]) or ""
+    if commit:
+        return f"{base}+g{commit[:12]}"
+    return base
 
 
 def _clamp_confidence(score: float | None) -> float | None:
@@ -151,10 +177,14 @@ def _build_sam2plus_options(resolved: dict[str, Any]) -> Any:
     from sam2plus import MarginMode, PostprocessOptions, SegmentOptions, SubpatchingOptions
 
     resize = resolved["fullframe_resize"]
-    if isinstance(resize, list):
+    if isinstance(resize, (list, tuple)):
         resize_arg: tuple[int, int] | float | None = (int(resize[0]), int(resize[1]))
+    elif resize is not None:
+        # Resolved pixel sizes are always a 2-element [w, h] list, so any scalar
+        # (even int 1 after JSON round-tripping of 1.0) is unambiguously a float scale.
+        resize_arg = float(resize)
     else:
-        resize_arg = resize
+        resize_arg = None
 
     sub = resolved["subpatching"]
     sub_opts = (
@@ -252,6 +282,8 @@ def segment_fullframe_batch(
         return {
             "ffid": ffid,
             "model_ref": model_ref.model_dump(mode="json"),
+            "sam2_config": sam2_config,
+            "device": device,
             "inference_parameter_hash": param_hash,
             "recipe_identity": None,
             "tool_versions": {},
@@ -264,12 +296,54 @@ def segment_fullframe_batch(
             "allocated_marks": [],
         }
 
-    # 2. Record durable operation metadata so retries reuse exact revision_ids and timestamps.
+    # 2. Lazy-import sam2plus version helpers and resolve runtime/recipe identity BEFORE
+    #    creating or resuming the durable operation so changed config/build/device gets
+    #    a distinct op_id (and never reuses an earlier run's revision_ids).
+    from sam2plus import OutcomeStatus, Prompt, SegmentRequest
+    from sam2plus.segmenter import Segmenter, detect_sam2_commit, detect_sam2plus_version
+
+    resolved_device = (device or "cpu") if _TEST_SEGMENTER_FACTORY is not None else _resolve_device(device)
+    pre_tool_versions = {
+        "ichthyoflow": _ichthyoflow_version(),
+        "sam2plus": detect_sam2plus_version(),
+        "sam2": detect_sam2_commit() or "unknown",
+    }
+    pre_rec_id = recipe_identity(model_ref, param_hash, pre_tool_versions)
+
     ledger = settings.ops_ledger()
     op_id = (
-        f"{OP_KIND}:{ffid}:{model_ref.sha256[:12]}:{param_hash[:12]}:"
+        f"{OP_KIND}:{ffid}:{pre_rec_id[:12]}:{resolved_device}:"
         f"{'verified' if auto_verify else 'inferred'}:{_target_digest(targets)}"
     )
+    existing_op = ledger.get_operation(op_id)
+    if existing_op is not None and existing_op.status == OperationStatus.COMPLETE:
+        logger.info(
+            "%s: segmentation operation %s already completed; skipping redundant inference",
+            ffid,
+            op_id,
+        )
+        return {
+            "ffid": ffid,
+            "op_id": op_id,
+            "model_ref": model_ref.model_dump(mode="json"),
+            "sam2_config": sam2_config,
+            "device": resolved_device,
+            "inference_parameter_hash": param_hash,
+            "recipe_identity": pre_rec_id,
+            "tool_versions": pre_tool_versions,
+            "targets": len(targets),
+            "geometries_written": 0,
+            "geometries_skipped": 0,
+            "masks_written": 0,
+            "masks_empty": 0,
+            "masks_failed": 0,
+            "failed_reasons": {},
+            "allocated_marks": [],
+            "reused_completed_op": True,
+            "any_masks_written": bool(existing_op.detail.get("any_masks_written", False)),
+            "annotated_rendered": bool(existing_op.detail.get("annotated_rendered", False)),
+        }
+
     op = ledger.begin_operation(
         op_id,
         kind=OP_KIND,
@@ -277,6 +351,12 @@ def segment_fullframe_batch(
         detail={
             "revision_prefix": f"sam2plus-{uuid.uuid4().hex[:8]}",
             "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "sam2_config": sam2_config,
+            "device": resolved_device,
+            "recipe_identity": pre_rec_id,
+            "completed_entities": [],
+            "any_masks_written": False,
+            "annotated_rendered": False,
             "prefect_flow_run_id": flow_run.id,
             "prefect_task_run_id": task_run.id,
         },
@@ -287,24 +367,53 @@ def segment_fullframe_batch(
         recorded_at = datetime.fromisoformat(op.detail["recorded_at"])
         stored_flow_run_id = op.detail.get("prefect_flow_run_id")
         stored_task_run_id = op.detail.get("prefect_task_run_id")
+        completed_entities = set(op.detail.get("completed_entities") or [])
+        prior_any_masks_written = bool(op.detail.get("any_masks_written", False))
+        prior_annotated_rendered = bool(op.detail.get("annotated_rendered", False))
+
+        pending_targets = [
+            (orig_idx, roi_ref, objid)
+            for orig_idx, (roi_ref, objid) in enumerate(targets)
+            if roi_ref.identity.entity_id not in completed_entities
+        ]
+
+        if not pending_targets:
+            ledger.complete_operation(op.op_id)
+            return {
+                "ffid": ffid,
+                "op_id": op_id,
+                "model_ref": model_ref.model_dump(mode="json"),
+                "sam2_config": sam2_config,
+                "device": resolved_device,
+                "inference_parameter_hash": param_hash,
+                "recipe_identity": pre_rec_id,
+                "tool_versions": pre_tool_versions,
+                "targets": len(targets),
+                "geometries_written": 0,
+                "geometries_skipped": 0,
+                "masks_written": 0,
+                "masks_empty": 0,
+                "masks_failed": 0,
+                "failed_reasons": {},
+                "allocated_marks": [],
+                "reused_completed_op": True,
+                "any_masks_written": prior_any_masks_written,
+                "annotated_rendered": prior_annotated_rendered,
+            }
 
         # 3. Fetch verified local checkpoint through CachingStore (never loads bytes into RAM).
         checkpoint_path = settings.model_cache().fetch(model_ref)
 
-        # 4. Lazy-import sam2plus & build the segmenter ONCE for the whole fullframe batch.
-        from sam2plus import OutcomeStatus, Prompt, SegmentRequest
-        from sam2plus.segmenter import Segmenter
-
+        # 4. Build the segmenter ONCE for the pending targets.
         sam2_opts = _build_sam2plus_options(resolved_options)
         if _TEST_SEGMENTER_FACTORY is not None:
             segmenter = _TEST_SEGMENTER_FACTORY(
                 sam2_config,
                 checkpoint_path,
-                device=device or "cpu",
+                device=resolved_device,
                 expected_sha256=model_ref.sha256,
             )
         else:
-            resolved_device = _resolve_device(device)
             segmenter = Segmenter(
                 sam2_config,
                 checkpoint_path,
@@ -312,7 +421,7 @@ def segment_fullframe_batch(
                 expected_sha256=model_ref.sha256,
             )
 
-        # 5. Download & decode canonical fullframe ONCE for the entire batch.
+        # 5. Download & decode canonical fullframe ONCE for the batch.
         with tempfile.TemporaryDirectory() as tmp:
             ff_path = store.get_file(ff.ff_key, Path(tmp) / "fullres.png")
             with Image.open(ff_path) as im:
@@ -320,7 +429,7 @@ def segment_fullframe_batch(
 
         prompts = tuple(
             Prompt(box=(ref.bbox.x1, ref.bbox.y1, ref.bbox.x2, ref.bbox.y2))
-            for ref, _objid in targets
+            for _orig_idx, ref, _objid in pending_targets
         )
         result = segmenter.segment(rgb, SegmentRequest(prompts=prompts, options=sam2_opts))
 
@@ -331,14 +440,25 @@ def segment_fullframe_batch(
             "sam2": prov.sam2_commit or "unknown",
         }
         rec_id = recipe_identity(model_ref, param_hash, tool_versions)
+        stored_options = {
+            **resolved_options,
+            "sam2_config": prov.model_config_name,
+            "runtime": {
+                "sam2_config": prov.model_config_name,
+                "device": prov.device,
+            },
+        }
 
         # 6. Convert non-empty TightMasks to canonical MaskGeometry + MaskStateRecords.
         geom_rows_by_sha = {}
         mask_records: list[MaskStateRecord] = []
+        succeeded_mask_entities: list[str] = []
         empty_entities: list[str] = []
         failed_entities: dict[str, str] = {}
 
-        for idx, ((roi_ref, objid), outcome) in enumerate(zip(targets, result.outcomes, strict=True)):
+        for (orig_idx, roi_ref, objid), outcome in zip(
+            pending_targets, result.outcomes, strict=True
+        ):
             ent = roi_ref.identity.entity_id
             if outcome.status is OutcomeStatus.EMPTY or outcome.mask is None:
                 if outcome.status is OutcomeStatus.FAILED:
@@ -360,7 +480,8 @@ def segment_fullframe_batch(
                     geom, site=ff.site, ssid=ff.ssid
                 )
 
-            rev_id = f"{rev_prefix}-{idx:05d}"
+            rev_id = f"{rev_prefix}-{orig_idx:05d}"
+            succeeded_mask_entities.append(ent)
             mask_records.append(
                 MaskStateRecord(
                     roi=roi_ref,
@@ -369,7 +490,7 @@ def segment_fullframe_batch(
                     mask_sha256=geom.mask_sha256,
                     review_status="verified" if auto_verify else "inferred",
                     confidence=_clamp_confidence(outcome.score),
-                    options=resolved_options,
+                    options=stored_options,
                     provenance=ProcessingProvenance(
                         producer_kind=ProducerKind.INFERENCE,
                         producer_id=PRODUCER_ID,
@@ -395,15 +516,36 @@ def segment_fullframe_batch(
                 allocated = client.write_mask_states(mask_records)
                 allocated_marks = [item.model_dump(mode="json") for item in allocated]
 
-        ledger.complete_operation(op.op_id)
+        # Valid empty predictions and committed masks are terminal; failed predictions remain
+        # pending so rerunning the identical request retries only the failed targets.
+        updated_completed = sorted(completed_entities | set(succeeded_mask_entities) | set(empty_entities))
+        any_masks_written = prior_any_masks_written or len(mask_records) > 0
+        annotated_rendered = prior_annotated_rendered and len(mask_records) == 0
+        ledger.update_operation_detail(
+            op.op_id,
+            {
+                "completed_entities": updated_completed,
+                "failed_entities": failed_entities,
+                "any_masks_written": any_masks_written,
+                "annotated_rendered": annotated_rendered,
+            },
+        )
+        if failed_entities:
+            ledger.fail_operation(
+                op.op_id,
+                f"{len(failed_entities)} target(s) failed segmentation",
+            )
+        else:
+            ledger.complete_operation(op.op_id)
     except BaseException as error:
         ledger.fail_operation(op.op_id, repr(error)[:500])
         raise
 
     logger.info(
-        "%s: segmented %d targets -> %d masks written (%d geom new, %d geom reused, %d empty, %d failed)",
+        "%s: segmented %d targets (%d pending) -> %d masks written (%d geom new, %d geom reused, %d empty, %d failed)",
         ffid,
         len(targets),
+        len(pending_targets),
         len(mask_records),
         geom_written,
         geom_skipped,
@@ -412,7 +554,10 @@ def segment_fullframe_batch(
     )
     return {
         "ffid": ffid,
+        "op_id": op_id,
         "model_ref": model_ref.model_dump(mode="json"),
+        "sam2_config": prov.model_config_name,
+        "device": prov.device,
         "inference_parameter_hash": param_hash,
         "recipe_identity": rec_id,
         "tool_versions": tool_versions,
@@ -424,6 +569,8 @@ def segment_fullframe_batch(
         "masks_failed": len(failed_entities),
         "failed_reasons": failed_entities,
         "allocated_marks": allocated_marks,
+        "any_masks_written": any_masks_written,
+        "annotated_rendered": annotated_rendered,
     }
 
 
@@ -445,11 +592,11 @@ def segment_rois(
     ``margin=0`` (``pixels``), ``multimask_output=False``, ``auto_verify=False``.
     """
     parse_ffid(ffid)
-    resolved = resolve_sam2plus_options(options)
+    resolved_config = sam2_config or infer_sam2_config(model_ref.name)
+    resolved = resolve_sam2plus_options(options, sam2_config=resolved_config)
     if resolved["multimask_output"]:
         raise ValueError("segment_rois requires multimask_output=False")
     param_hash = inference_parameter_hash(resolved)
-    resolved_config = sam2_config or infer_sam2_config(model_ref.name)
 
     summary = segment_fullframe_batch(
         ffid=ffid,
@@ -461,9 +608,19 @@ def segment_rois(
         auto_verify=auto_verify,
         device=device,
     )
-    if render_annotated and summary["masks_written"] > 0:
+    needs_render = render_annotated and (
+        summary["masks_written"] > 0
+        or (summary.get("any_masks_written", False) and not summary.get("annotated_rendered", False))
+    )
+    if needs_render:
         ref = render_annotated_task(ffid)
         summary["annotated_key"] = ref.key
+        op_id = summary.get("op_id")
+        if op_id:
+            Settings.from_env().ops_ledger().update_operation_detail(
+                op_id, {"annotated_rendered": True}
+            )
+            summary["annotated_rendered"] = True
     else:
         summary["annotated_key"] = None
     return summary

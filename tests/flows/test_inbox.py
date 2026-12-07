@@ -186,3 +186,53 @@ def test_ingest_inbox_conflict_in_done_prefix_keeps_inbox_files_intact(env):
     assert bucket.get(f"ichthyoflow_inbox_done/{FFID}.tif") == b"existing-different-object"
     with env.catalogue_client() as client:
         assert client.get_fullframe(FFID) is None
+
+
+@pytest.mark.parametrize("fail_after_delete", [1, 2, 3])
+def test_ingest_inbox_resumes_after_partial_delete_fault(env, monkeypatch, fail_after_delete):
+    from ichthyoflow.stores.registry import OperationStatus
+    from ichthyoflow.stores.s3 import ObjectStore
+
+    bucket = env.bucket_store()
+    tif_bytes = _make_tiff_bytes(80, 60, seed=5)
+    csv_bytes, _ = _make_csv_heightmap(80, 60)
+
+    bucket.put_immutable(f"ichthyoflow_inbox/{FFID}.tif", tif_bytes)
+    bucket.put_immutable(f"ichthyoflow_inbox/{FFID}.csv", csv_bytes)
+    [cfg_key] = prepare_inbox_ingest(default_instrument_id="whoi_keyence")
+
+    orig_delete = ObjectStore.delete
+    delete_count = 0
+
+    def flaky_delete(self, key: str) -> None:
+        nonlocal delete_count
+        orig_delete(self, key)
+        delete_count += 1
+        if delete_count == fail_after_delete:
+            raise RuntimeError(f"simulated crash after delete #{delete_count}")
+
+    monkeypatch.setattr(ObjectStore, "delete", flaky_delete)
+    with pytest.raises(RuntimeError, match="simulated crash"):
+        ingest_inbox(cfg_key)
+
+    op = env.ops_ledger().get_operation(f"ingest_inbox:{FFID}")
+    assert op is not None and op.status == OperationStatus.FAILED
+
+    # Restore healthy delete and retry: must resume from done/ and complete cleanup.
+    monkeypatch.setattr(ObjectStore, "delete", orig_delete)
+    products = ingest_inbox(cfg_key)
+    assert products is not None and products.ffid == FFID
+
+    assert not bucket.exists(f"ichthyoflow_inbox/{FFID}.tif")
+    assert not bucket.exists(f"ichthyoflow_inbox/{FFID}.csv")
+    assert not bucket.exists(cfg_key)
+    assert bucket.exists(f"ichthyoflow_inbox_done/{FFID}.tif")
+    assert bucket.exists(f"ichthyoflow_inbox_done/{FFID}.csv")
+    assert bucket.exists(f"ichthyoflow_inbox_done/{FFID}.ingest-config.yaml")
+
+    op_done = env.ops_ledger().get_operation(f"ingest_inbox:{FFID}")
+    assert op_done is not None and op_done.status == OperationStatus.COMPLETE
+
+    # Once complete, a further rerun still raises FileNotFoundError.
+    with pytest.raises(FileNotFoundError):
+        ingest_inbox(cfg_key)

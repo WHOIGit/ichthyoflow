@@ -151,3 +151,13 @@ def test_seed_dev_populates_inbox_and_catalogue_and_is_idempotent(tmp_path, monk
         fourth = seed_dev(manifest, source_dir=source_dir, rois_csv=rois_csv, settings=settings)
         assert fourth.models_registered == []
         assert fourth.s3_objects_written == 0
+
+        # Replacing model bytes under the same fixture filename must fail with ImmutableKeyConflict
+        # and must NOT register the new digest against the old bucket object.
+        from ichthyoflow.stores.s3 import ImmutableKeyConflict
+
+        model_file.write_bytes(b"different-sam2-checkpoint-bytes")
+        with pytest.raises(ImmutableKeyConflict):
+            seed_dev(manifest, source_dir=source_dir, rois_csv=rois_csv, settings=settings)
+        with settings.catalogue_client() as client:
+            assert len(client.list_models()) == 1

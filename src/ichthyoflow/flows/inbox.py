@@ -40,6 +40,7 @@ from ichthyoflow.schemas.catalogue import (
 )
 from ichthyoflow.schemas.ingestion import FullframeProducts, InboxIngestConfig
 from ichthyoflow.settings import Settings
+from ichthyoflow.stores.registry import OperationStatus
 from ichthyoflow.stores.s3 import ObjectStore
 
 IMAGE_SUFFIXES = frozenset({".tif", ".tiff", ".png"})
@@ -200,12 +201,23 @@ def execute_inbox_ingest(config_key: str) -> FullframeProducts | None:
         raise ValueError(
             f"config_key {config_key!r} must lie beneath inbox prefix {inbox_prefix!r}"
         )
-    if not bucket.exists(config_key):
+
+    ledger = settings.ops_ledger()
+    config_done_key = _done_key(config_key, inbox_prefix, done_prefix)
+    resumed_config_from_done = False
+
+    if bucket.exists(config_key):
+        raw_yaml = bucket.get(config_key)
+    elif bucket.exists(config_done_key):
+        # Allow resuming only if an incomplete ingest operation exists for this config
+        # (e.g. process crashed after deleting inbox config_key before completing the op).
+        raw_yaml = bucket.get_verified(config_done_key)
+        resumed_config_from_done = True
+    else:
         raise FileNotFoundError(
             f"ingest config {config_key!r} not found in inbox (already ingested or invalid key)"
         )
 
-    raw_yaml = bucket.get(config_key)
     parsed = yaml.safe_load(raw_yaml.decode("utf-8"))
     if not isinstance(parsed, dict):
         raise ValueError(f"{config_key!r}: YAML config must be a mapping")
@@ -230,27 +242,40 @@ def execute_inbox_ingest(config_key: str) -> FullframeProducts | None:
             f"{config_key!r}: focus_area {cfg.focus_area!r} disagrees with ffid focus_area {parts.focus_area!r}"
         )
 
-    if not cfg.raw_image_key.startswith(inbox_prefix) or not bucket.exists(cfg.raw_image_key):
+    existing_op = ledger.get_operation(f"{OP_KIND}:{cfg.ffid}")
+    resuming_incomplete = (
+        existing_op is not None
+        and existing_op.status != OperationStatus.COMPLETE
+        and existing_op.detail.get("config_key") == config_key
+    )
+    if resumed_config_from_done and not resuming_incomplete:
+        raise FileNotFoundError(
+            f"ingest config {config_key!r} not found in inbox (already ingested or invalid key)"
+        )
+
+    if not cfg.raw_image_key.startswith(inbox_prefix):
         raise FileNotFoundError(f"raw image {cfg.raw_image_key!r} not found in inbox")
+    raw_done_key = _done_key(cfg.raw_image_key, inbox_prefix, done_prefix)
+    raw_in_inbox = bucket.exists(cfg.raw_image_key)
+    if not raw_in_inbox and not (resuming_incomplete and bucket.exists(raw_done_key)):
+        raise FileNotFoundError(f"raw image {cfg.raw_image_key!r} not found in inbox")
+
+    hm_done_key: str | None = None
+    hm_in_inbox = False
     if cfg.raw_heightmap_key is not None:
-        if not cfg.raw_heightmap_key.startswith(inbox_prefix) or not bucket.exists(
-            cfg.raw_heightmap_key
-        ):
+        if not cfg.raw_heightmap_key.startswith(inbox_prefix):
+            raise FileNotFoundError(f"raw heightmap {cfg.raw_heightmap_key!r} not found in inbox")
+        hm_done_key = _done_key(cfg.raw_heightmap_key, inbox_prefix, done_prefix)
+        hm_in_inbox = bucket.exists(cfg.raw_heightmap_key)
+        if not hm_in_inbox and not (resuming_incomplete and bucket.exists(hm_done_key)):
             raise FileNotFoundError(f"raw heightmap {cfg.raw_heightmap_key!r} not found in inbox")
 
-    raw_done_key = _done_key(cfg.raw_image_key, inbox_prefix, done_prefix)
-    hm_done_key = (
-        _done_key(cfg.raw_heightmap_key, inbox_prefix, done_prefix)
-        if cfg.raw_heightmap_key is not None
-        else None
+    initial_acquired_at = cfg.acquired_at or _s3_last_modified(
+        bucket, cfg.raw_image_key if raw_in_inbox else raw_done_key
     )
-    config_done_key = _done_key(config_key, inbox_prefix, done_prefix)
+    if initial_acquired_at.tzinfo is None:
+        initial_acquired_at = initial_acquired_at.replace(tzinfo=timezone.utc)
 
-    acquired_at = cfg.acquired_at or _s3_last_modified(bucket, cfg.raw_image_key)
-    if acquired_at.tzinfo is None:
-        acquired_at = acquired_at.replace(tzinfo=timezone.utc)
-
-    ledger = settings.ops_ledger()
     op = ledger.begin_operation(
         f"{OP_KIND}:{cfg.ffid}",
         kind=OP_KIND,
@@ -258,27 +283,49 @@ def execute_inbox_ingest(config_key: str) -> FullframeProducts | None:
         detail={
             "revision_id": f"inbox-{uuid.uuid4().hex[:12]}",
             "recorded_at": datetime.now(timezone.utc).isoformat(),
+            "acquired_at": initial_acquired_at.isoformat(),
             "config_key": config_key,
         },
     )
+    acquired_at_raw = op.detail.get("acquired_at")
+    acquired_at = (
+        datetime.fromisoformat(acquired_at_raw) if acquired_at_raw else initial_acquired_at
+    )
+    if acquired_at.tzinfo is None:
+        acquired_at = acquired_at.replace(tzinfo=timezone.utc)
 
     try:
         with tempfile.TemporaryDirectory() as tmp:
             tmp_dir = Path(tmp)
-            raw_img_local = bucket.get_file(
-                cfg.raw_image_key,
-                tmp_dir / PurePosixPath(cfg.raw_image_key).name,
-                verify=False,
-            )
-            raw_hm_local = (
-                bucket.get_file(
-                    cfg.raw_heightmap_key,
-                    tmp_dir / PurePosixPath(cfg.raw_heightmap_key).name,
+            if raw_in_inbox:
+                raw_img_local = bucket.get_file(
+                    cfg.raw_image_key,
+                    tmp_dir / PurePosixPath(cfg.raw_image_key).name,
                     verify=False,
                 )
-                if cfg.raw_heightmap_key is not None
-                else None
-            )
+            else:
+                raw_img_local = bucket.get_file(
+                    raw_done_key,
+                    tmp_dir / PurePosixPath(cfg.raw_image_key).name,
+                    verify=True,
+                )
+
+            raw_hm_local: Path | None = None
+            if cfg.raw_heightmap_key is not None:
+                if hm_in_inbox:
+                    raw_hm_local = bucket.get_file(
+                        cfg.raw_heightmap_key,
+                        tmp_dir / PurePosixPath(cfg.raw_heightmap_key).name,
+                        verify=False,
+                    )
+                else:
+                    assert hm_done_key is not None
+                    raw_hm_local = bucket.get_file(
+                        hm_done_key,
+                        tmp_dir / PurePosixPath(cfg.raw_heightmap_key).name,
+                        verify=True,
+                    )
+
             config_local = tmp_dir / PurePosixPath(config_key).name
             config_local.write_bytes(raw_yaml)
 
@@ -378,10 +425,12 @@ def execute_inbox_ingest(config_key: str) -> FullframeProducts | None:
         if bucket.head_sha256(config_done_key) != cfg_done_res.sha256:
             raise RuntimeError(f"done object SHA-256 mismatch for {config_done_key!r}")
 
-        bucket.delete(cfg.raw_image_key)
-        if cfg.raw_heightmap_key is not None:
+        if bucket.exists(cfg.raw_image_key):
+            bucket.delete(cfg.raw_image_key)
+        if cfg.raw_heightmap_key is not None and bucket.exists(cfg.raw_heightmap_key):
             bucket.delete(cfg.raw_heightmap_key)
-        bucket.delete(config_key)
+        if bucket.exists(config_key):
+            bucket.delete(config_key)
 
         ledger.complete_operation(op.op_id)
     except BaseException as error:

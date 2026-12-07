@@ -181,7 +181,48 @@ def plan_detection_writes(
     )
 
 
-def validate_and_number_drafts(
+@dataclass(frozen=True)
+class DraftValidationPlan:
+    """Durable, replay-safe plan for draft validation, numbering, retirement, and mask carry-over."""
+
+    roi_records: list[RoiStateRecord]
+    numbered_sources: list[tuple[RoiStateRecord, str | None]]
+    revision_prefix: str
+    recorded_at: datetime
+
+    def to_detail(self) -> dict[str, object]:
+        return {
+            "roi_records": [r.model_dump(mode="json") for r in self.roi_records],
+            "numbered_sources": [
+                {
+                    "record": rec.model_dump(mode="json"),
+                    "src_draft": src_draft,
+                }
+                for rec, src_draft in self.numbered_sources
+            ],
+            "revision_prefix": self.revision_prefix,
+            "recorded_at": self.recorded_at.isoformat(),
+        }
+
+    @classmethod
+    def from_detail(cls, data: Mapping[str, object]) -> "DraftValidationPlan":
+        roi_records = [RoiStateRecord.model_validate(item) for item in data["roi_records"]]  # type: ignore[union-attr]
+        numbered_sources = [
+            (
+                RoiStateRecord.model_validate(entry["record"]),
+                entry["src_draft"],
+            )
+            for entry in data["numbered_sources"]  # type: ignore[union-attr]
+        ]
+        return cls(
+            roi_records=roi_records,
+            numbered_sources=numbered_sources,
+            revision_prefix=str(data["revision_prefix"]),
+            recorded_at=datetime.fromisoformat(str(data["recorded_at"])),
+        )
+
+
+def plan_draft_validation(
     client: IchthyolithImprovClient,
     ffid: str,
     *,
@@ -193,16 +234,8 @@ def validate_and_number_drafts(
     added_boxes: Sequence[tuple[BoundingBox, RoiClass]] = (),
     rejected_draft_ids: Sequence[str] | None = None,
     force_validate_all: bool = False,
-) -> list[RoiStateRef]:
-    """Validate and number an FFID's drafts as one reading-order batch.
-
-    - Assigns consecutive ROI numbers from ``client.numbering_history(ssid).next_free()``.
-    - Appends human ``roi_state`` records under the new ``roiid``s (with draft revisions as parents).
-    - Retires every validated draft id (``action=retired``, ``bbox=None``) and deletes every
-      rejected draft id (``action=deleted``, ``bbox=None``).
-    - Re-appends any validated draft's current mask state under ``(new_roiid, new_objid)``
-      with the same ``mask_sha256`` without writing any new ``mask_geometry`` row.
-    """
+) -> DraftValidationPlan:
+    """Build a deterministic, serializable validation/numbering plan without writing to the catalogue."""
     ff = client.get_fullframe(ffid)
     if ff is None:
         raise ValueError(f"fullframe {ffid!r} is not registered")
@@ -217,7 +250,7 @@ def validate_and_number_drafts(
     corrected = dict(corrected_drafts or {})
     rejected = set(rejected_draft_ids or ())
     if force_validate_all:
-        accepted = [d for d in active_drafts if d not in corrected and d not in rejected]
+        accepted = [d for d in sorted(active_drafts) if d not in corrected and d not in rejected]
     else:
         accepted = list(accepted_draft_ids or ())
 
@@ -324,15 +357,28 @@ def validate_and_number_drafts(
             )
         )
 
+    return DraftValidationPlan(
+        roi_records=roi_records,
+        numbered_sources=numbered_meta,
+        revision_prefix=revision_prefix,
+        recorded_at=recorded_at,
+    )
+
+
+def execute_draft_validation_plan(
+    client: IchthyolithImprovClient,
+    plan: DraftValidationPlan,
+) -> list[RoiStateRef]:
+    """Commit a :class:`DraftValidationPlan` idempotently (ROI states, then mask carry-over)."""
     allocated_by_rev: dict[str, int] = {}
-    if roi_records:
-        allocated = client.write_roi_states(roi_records)
+    if plan.roi_records:
+        allocated = client.write_roi_states(plan.roi_records)
         allocated_by_rev = {a.revision_id: int(a.mark or 0) for a in allocated}
 
     refs: list[RoiStateRef] = []
     mask_carry_records: list[MaskStateRecord] = []
 
-    for rec, src_draft in numbered_meta:
+    for rec, src_draft in plan.numbered_sources:
         assert isinstance(rec.identity, CatalogueIdentity)
         assert rec.roi_revision_id is not None and rec.bbox is not None
         mark = allocated_by_rev[rec.roi_revision_id]
@@ -347,7 +393,7 @@ def validate_and_number_drafts(
         if src_draft is not None:
             draft_masks = client.current_mask_states(src_draft)
             for m_idx, mrow in enumerate(draft_masks):
-                mask_rev_id = f"{revision_prefix}-mask-{rec.identity.roiid.rsplit('__roi', 1)[1]}-{m_idx}"
+                mask_rev_id = f"{plan.revision_prefix}-mask-{rec.identity.roiid.rsplit('__roi', 1)[1]}-{m_idx}"
                 mask_carry_records.append(
                     MaskStateRecord(
                         roi=ref,
@@ -360,7 +406,7 @@ def validate_and_number_drafts(
                             producer_id="ichthyoflow-draft-validation",
                             revision_id=mask_rev_id,
                             parent_revision_id=mrow.revision_id,
-                            recorded_at=recorded_at,
+                            recorded_at=plan.recorded_at,
                         ),
                     )
                 )
@@ -369,6 +415,43 @@ def validate_and_number_drafts(
         client.write_mask_states(mask_carry_records)
 
     return refs
+
+
+def validate_and_number_drafts(
+    client: IchthyolithImprovClient,
+    ffid: str,
+    *,
+    reviewer_id: str,
+    recorded_at: datetime,
+    revision_prefix: str,
+    accepted_draft_ids: Sequence[str] | None = None,
+    corrected_drafts: Mapping[str, tuple[BoundingBox, RoiClass]] | None = None,
+    added_boxes: Sequence[tuple[BoundingBox, RoiClass]] = (),
+    rejected_draft_ids: Sequence[str] | None = None,
+    force_validate_all: bool = False,
+) -> list[RoiStateRef]:
+    """Validate and number an FFID's drafts as one reading-order batch.
+
+    - Assigns consecutive ROI numbers from ``client.numbering_history(ssid).next_free()``.
+    - Appends human ``roi_state`` records under the new ``roiid``s (with draft revisions as parents).
+    - Retires every validated draft id (``action=retired``, ``bbox=None``) and deletes every
+      rejected draft id (``action=deleted``, ``bbox=None``).
+    - Re-appends any validated draft's current mask state under ``(new_roiid, new_objid)``
+      with the same ``mask_sha256`` without writing any new ``mask_geometry`` row.
+    """
+    plan = plan_draft_validation(
+        client,
+        ffid,
+        reviewer_id=reviewer_id,
+        recorded_at=recorded_at,
+        revision_prefix=revision_prefix,
+        accepted_draft_ids=accepted_draft_ids,
+        corrected_drafts=corrected_drafts,
+        added_boxes=added_boxes,
+        rejected_draft_ids=rejected_draft_ids,
+        force_validate_all=force_validate_all,
+    )
+    return execute_draft_validation_plan(client, plan)
 
 
 def select_morphotype_eligible(
