@@ -310,6 +310,7 @@ def plan_draft_validation(
                 producer_id=reviewer_id,
                 revision_id=rev_id,
                 parent_revision_id=parent_rev,
+                batch_id=revision_prefix,
                 recorded_at=recorded_at,
             ),
         )
@@ -332,6 +333,7 @@ def plan_draft_validation(
                     producer_id=reviewer_id,
                     revision_id=rev_id,
                     parent_revision_id=row.revision_id,
+                    batch_id=revision_prefix,
                     recorded_at=recorded_at,
                 ),
             )
@@ -352,6 +354,7 @@ def plan_draft_validation(
                     producer_id=reviewer_id,
                     revision_id=rev_id,
                     parent_revision_id=row.revision_id,
+                    batch_id=revision_prefix,
                     recorded_at=recorded_at,
                 ),
             )

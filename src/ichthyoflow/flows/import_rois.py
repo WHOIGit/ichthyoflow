@@ -163,6 +163,7 @@ def commit_catalogue_rois(
                         producer_kind=ProducerKind.HUMAN,
                         producer_id=PRODUCER,
                         revision_id=f"{prefix}-{roi_number(r.roiid):05d}",
+                        batch_id=prefix,
                         recorded_at=recorded_at,
                         prefect_flow_run_id=stored_flow_run_id,
                         prefect_task_run_id=stored_task_run_id,

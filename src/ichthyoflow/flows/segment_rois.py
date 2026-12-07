@@ -495,6 +495,7 @@ def segment_fullframe_batch(
                         producer_kind=ProducerKind.INFERENCE,
                         producer_id=PRODUCER_ID,
                         revision_id=rev_id,
+                        batch_id=rev_prefix,
                         recorded_at=recorded_at,
                         model_ref=model_ref,
                         inference_parameter_hash=param_hash,
