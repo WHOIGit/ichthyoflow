@@ -1480,7 +1480,7 @@ wheels = [
 [[package]]
 name = "honbu"
 version = "0.1.0.dev0"
-source = { git = "https://github.com/WHOIGit/honbu.git#14fdbfd173e174d3a10e65b78bdb834d566cda3e" }
+source = { git = "https://github.com/WHOIGit/honbu.git?rev=14fdbfd173e174d3a10e65b78bdb834d566cda3e#14fdbfd173e174d3a10e65b78bdb834d566cda3e" }
 dependencies = [
     { name = "coolname" },
     { name = "hydra-core" },
@@ -4443,7 +4443,7 @@ ultralytics = [
 requires-dist = [
     { name = "coconut-crab", marker = "extra == 'render'", git = "ssh://git@github.com/sbatchelder/coconut-crab?rev=63564625c5609459d2d3aa5b49089bcc02c4d052" },
     { name = "coolname", specifier = ">=5" },
-    { name = "honbu", git = "https://github.com/WHOIGit/honbu.git" },
+    { name = "honbu", git = "https://github.com/WHOIGit/honbu.git?rev=14fdbfd173e174d3a10e65b78bdb834d566cda3e" },
     { name = "hydra-core", specifier = ">=1.3" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "omegaconf", specifier = ">=2.3" },

@@ -15,8 +15,7 @@ runtime git pull) that can be started from the Prefect UI with validated
 parameters.
 
 #### Scenario: An ingest flow is started from the UI
-- **WHEN** an operator starts `ingest_inbox` from the Prefect UI with a valid
-  ingest config key
+- **WHEN** an operator starts `ingest_inbox` by submitting a reviewed ichthyolithbase inbox form
 - **THEN** a worker of the `cpu` work pool SHALL run it, and the run SHALL
   appear in the UI with its parameters
 
@@ -70,7 +69,7 @@ registration job SHALL create the pools with limits from
 and `ICHTHYOFLOW_POOL_LIMIT_GPU_SAM2PLUS` (default `1`).
 
 #### Scenario: A CPU flow runs on the CPU pool
-- **WHEN** `prepare_inbox_ingest` is started from the UI
+- **WHEN** `ingest_inbox` is started by the adoption form
 - **THEN** it SHALL run on a worker polling the `cpu` pool
 
 #### Scenario: Two segmentation runs are queued

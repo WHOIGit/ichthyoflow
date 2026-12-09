@@ -41,41 +41,24 @@ SourceRef = S3ObjectRef | LocalFileRef
 """Where an ingest source lives: an S3 object or a local file."""
 
 
-class InboxIngestConfig(BaseModel):
-    """Per-fullframe YAML ingest configuration written by ``prepare_inbox_ingest``
-    and consumed by ``ingest_inbox``.
-    """
+class InboxIngestRequest(BaseModel):
+    """Metadata and source keys submitted with an inbox adoption."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
-    skip: bool = False
     raw_image_key: str = Field(min_length=1)
     raw_heightmap_key: str | None = None
-    ffid: str | None = None
+    ffid: str = Field(min_length=1)
     site: str | None = None
     ssid: str | None = None
     zoom: str | None = None
     focus_area: int | None = Field(default=None, ge=1)
-    instrument_id: str | None = None
+    instrument_id: str = Field(min_length=1)
     acquired_at: datetime | None = None
     pixel_size_um: float | None = Field(default=None, gt=0)
     slide_id: str | None = None
     ff_original_file: str | None = None
     notes: str | None = None
-
-    def validate_ready_for_ingest(self) -> None:
-        """Raise ValueError if a non-skipped config is missing required registration facts."""
-        if self.skip:
-            return
-        missing = [
-            name
-            for name in ("ffid", "instrument_id")
-            if not getattr(self, name)
-        ]
-        if missing:
-            raise ValueError(
-                f"ingest config for {self.raw_image_key!r} is incomplete; missing: {', '.join(missing)}"
-            )
 
 
 class FullframeIngestRequest(BaseModel):

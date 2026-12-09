@@ -11,7 +11,7 @@ Environment variables (``deploy-flows-and-workers/design.md``):
 - ``ICHTHYOFLOW_S3_ROOT_PREFIX``: imagery prefix (default ``ichthyolith_imagery/``)
 - ``ICHTHYOFLOW_S3_MODELS_PREFIX``: model files prefix (default ``models/``)
 - ``ICHTHYOFLOW_S3_INBOX_PREFIX``: raw fullframes awaiting ingest (default ``ichthyoflow_inbox/``)
-- ``ICHTHYOFLOW_S3_INBOX_DONE_PREFIX``: ingested raw files and configs (default ``ichthyoflow_inbox_done/``)
+- ``ICHTHYOFLOW_S3_INBOX_DONE_PREFIX``: ingested raw files (default ``ichthyoflow_inbox_done/``)
 - ``ICHTHYOFLOW_CACHE_DIR``: local cache directory (required for GPU workers)
 
 Provision the operational SQL tables once:

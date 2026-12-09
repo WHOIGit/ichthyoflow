@@ -12,8 +12,8 @@ This file is the quick human-readable map. Live copy: `/srv/paleofishes/ichthyol
 |---|---|
 | `ichthyolith_imagery/` | everything below (fullframes, canonical ROI products, `roi_staging/`) |
 | `models/` | model files (single files, eg `.pt`), registered in `ichthyolith-db`'s `model` table |
-| `ichthyoflow_inbox/` | raw, not-yet-standardized fullframes (`.tif`/`.png` + optional heightmap `.csv`/`.npy`, original names), plus one `{stem}.ingest-config.yaml` per fullframe written by `prepare_inbox_ingest` for review; `ingest_inbox` ingests one config at a time |
-| `ichthyoflow_inbox_done/` | raw files and their per-fullframe config moved here once ingested (same relative path) |
+| `ichthyoflow_inbox/` | raw, not-yet-standardized fullframes (`.tif`/`.png` + optional heightmap `.csv`/`.npy`, original names); review the prefilled form in ichthyolithbase to ingest an image |
+| `ichthyoflow_inbox_done/` | raw files moved here once ingested (same relative path) |
 
 ## Identifiers
 

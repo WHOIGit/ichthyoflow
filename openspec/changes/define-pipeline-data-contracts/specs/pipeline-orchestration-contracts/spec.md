@@ -19,45 +19,30 @@ heightmap arrays as transient orchestration results.
 - **THEN** downstream work SHALL be able to consume the persisted reference
   without requiring the prior task's in-memory result
 
-### Requirement: A pre-ingest flow proposes one ingest config per fullframe
-`prepare_inbox_ingest` SHALL list the inbox (ignoring `.yaml` configs), pair
-each `.tif`/`.png` with its optional heightmap `.csv`/`.npy` by stem, parse
-names into proposed `ffid`s and registration facts where possible, and write
-one config per fullframe (`ichthyoflow_inbox/{stem}.ingest-config.yaml`) for
-review. Unfilled fields SHALL be left empty with a note. It SHALL NOT register
-or ingest anything.
+### Requirement: Inbox adoption uses a transient browser form
+ichthyolithbase SHALL pair each raw image with an optional heightmap by relative
+stem and suggest metadata from the filename. Opening or dismissing the form
+SHALL neither write an S3 object nor start a Prefect run.
 
-#### Scenario: A parsable name is pre-filled
-- **WHEN** the inbox holds `D016A__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200.tif` and its `.csv`
-- **THEN** `prepare_inbox_ingest` SHALL write a per-fullframe config pointing
-  at both files with `ffid`
-  `D016A__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200` filled in
+#### Scenario: An operator reviews an image
+- **WHEN** an operator opens the form for an image
+- **THEN** the form SHALL show the paired files and editable suggested metadata,
+  leaving an unrecognizable FFID empty for manual entry.
 
-#### Scenario: An unparsable name is left for the reviewer
-- **WHEN** the inbox holds `scan_0042.tif`
-- **THEN** its per-fullframe config SHALL have an empty `ffid` and a note
-  saying the name could not be parsed
+### Requirement: The ingest flow consumes one reviewed submission
+Submitting the form SHALL pass the raw object keys and registration metadata
+directly to one CPU ingest run. The worker SHALL validate the submission,
+convert the image to lossless PNG and optional heightmap to float32 NPZ
+(preserving -1), register the fullframe, and archive the raw source files.
 
-### Requirement: The ingest flow ingests one reviewed fullframe config
-`ingest_inbox` SHALL take one per-fullframe config key, validate it before
-writing (honouring `skip`), convert `.tif`/`.png` to lossless PNG in
-`fullframe_fullres/` and optional `.csv`/`.npy` heightmaps to float32 NPZ in
-`fullframe_heightmaps/` (keeping `-1`), register the `ffid` and metadata in
-`ichthyolith-db`, and move the raw files and config to
-`ichthyoflow_inbox_done/` so it cannot be accidentally re-run.
+#### Scenario: Required metadata is missing
+- **WHEN** the submission lacks an FFID or instrument
+- **THEN** validation SHALL fail before any S3 or catalogue write.
 
-#### Scenario: An incomplete config is refused
-- **WHEN** a per-fullframe config that is not marked `skip` has no `ffid`
-- **THEN** the flow SHALL fail validation before writing any S3 object or
-  catalogue registration
-
-#### Scenario: Completed fullframe files and config leave the inbox
-- **WHEN** `ingest_inbox` completes for `scan_0042.ingest-config.yaml`
-- **THEN** `scan_0042.tif`, any paired heightmap file, and
-  `scan_0042.ingest-config.yaml` SHALL be in `ichthyoflow_inbox_done/` and no
-  longer in `ichthyoflow_inbox/`
-- **AND** re-running `ingest_inbox` with the inbox key SHALL fail cleanly
-  because the config is no longer in the inbox
+#### Scenario: An ingest completes
+- **WHEN** the worker successfully registers the fullframe
+- **THEN** the verified raw sources SHALL move to the done prefix and the
+  worker SHALL refuse to ingest the completed submission again.
 
 ### Requirement: ichthyoflow seeds the development stack
 ichthyoflow SHALL provide a seeding entry point that reads the development
@@ -73,8 +58,7 @@ ROI states. Seeding SHALL be idempotent.
 #### Scenario: The dev inbox has work to do
 - **WHEN** seeding finishes
 - **THEN** the dev inbox SHALL hold the raw `.tif` (and `.csv`, where one
-  exists) of the fixtures marked for the inbox, ready for
-  `prepare_inbox_ingest`
+  exists) of the fixtures marked for the inbox, ready for the inbox adoption form
 
 ### Requirement: Targets reference ROI and mask inputs by catalogue recipe
 Segmentation, feature, and morphotype targets SHALL identify their inputs by

@@ -6,7 +6,7 @@
 #   - no_rois        : fullframes with no ROIs determined yet (ready for detection)
 #   - big frame      : ODP-1209/D016B (local) and ODP-1209/D016A (optional when drive/VAST is mounted)
 #   - delivery=inbox : raw .tif fullframe placed into ichthyoflow_inbox/ for
-#                      prepare_inbox_ingest -> ingest_inbox
+#                      adoption through the ichthyolithbase inbox form
 #
 # Raw imagery is never committed to git or baked into images; `seed-dev` mounts
 # `ichthyoflow-deploy/FIXTURE/` (or a custom directory) read-only into the container.
@@ -65,7 +65,7 @@ fixtures:
     inbox_image_name: 008__DSDP-386__35R_3W_112-114cm__N1of1_Z200.tif
     ff_original_file: DSDP-386-A04-8-35R-3W-112-114cm_N1of1_z200x_2d.tif
     import_rois: false
-    notes: "Raw TIFF placed in ichthyoflow_inbox/ for prepare_inbox_ingest -> ingest_inbox."
+    notes: "Raw TIFF placed in ichthyoflow_inbox/ for adoption through the ichthyolithbase inbox form."
 
   - ffid: D016B__ODP-1209__C_11H_3W_130-132cm__N1of2_Z200
     category: verified_rois

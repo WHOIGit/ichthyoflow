@@ -16,7 +16,7 @@ from ichthyoflow.schemas.catalogue import (
 )
 from ichthyoflow.schemas.ingestion import (
     FullframeProducts,
-    InboxIngestConfig,
+    InboxIngestRequest,
     RoiClass,
     RoiRevisionInput,
 )
@@ -224,13 +224,9 @@ def test_staging_recipe_takes_a_mask_only_for_mask_products(
         StagingRecipe(roi=roi_state(), product=product, mask_sha256=mask_sha256)
 
 
-def test_inbox_ingest_config_validates_ready_and_skip() -> None:
-    incomplete = InboxIngestConfig(raw_image_key="ichthyoflow_inbox/scan_0042.tif")
-    with pytest.raises(ValueError, match="ffid"):
-        incomplete.validate_ready_for_ingest()
-
-    skipped = InboxIngestConfig(skip=True, raw_image_key="ichthyoflow_inbox/scan_0042.tif")
-    skipped.validate_ready_for_ingest()  # does not raise
+def test_inbox_submission_requires_registration_fields() -> None:
+    with pytest.raises(ValidationError, match="ffid"):
+        InboxIngestRequest.model_validate({"raw_image_key": "ichthyoflow_inbox/scan.tif"})
 
 
 def test_materialize_request_batches_by_ffid() -> None:

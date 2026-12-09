@@ -7,15 +7,9 @@ push: null
 pull: []
 
 deployments:
-  - name: prepare-inbox-ingest
-    entrypoint: ichthyoflow.flows.inbox:prepare_inbox_ingest
-    description: Scan ichthyoflow_inbox/ and propose one per-fullframe YAML ingest config.
-    work_pool:
-      name: cpu
-
   - name: ingest-inbox
     entrypoint: ichthyoflow.flows.inbox:ingest_inbox
-    description: Validate one inbox config, produce canonical fullframe products, register, and move raw files to done.
+    description: Validate one inbox form submission, produce canonical fullframe products, register, and move raw files to done.
     work_pool:
       name: cpu
 

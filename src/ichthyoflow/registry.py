@@ -50,20 +50,12 @@ class FlowSpec:
 
 FLOW_REGISTRY: tuple[FlowSpec, ...] = (
     FlowSpec(
-        deployment_name="prepare-inbox-ingest",
-        module="ichthyoflow.flows.inbox",
-        attribute="prepare_inbox_ingest",
-        work_pool=POOL_CPU,
-        required_extra=None,
-        description="Scan ichthyoflow_inbox/ and propose one per-fullframe YAML ingest config.",
-    ),
-    FlowSpec(
         deployment_name="ingest-inbox",
         module="ichthyoflow.flows.inbox",
         attribute="ingest_inbox",
         work_pool=POOL_CPU,
         required_extra=None,
-        description="Validate one inbox config, produce canonical fullframe products, register, and move raw files to done.",
+        description="Validate one inbox form submission, produce canonical fullframe products, register, and move raw files to done.",
     ),
     FlowSpec(
         deployment_name="ingest-fullframe",

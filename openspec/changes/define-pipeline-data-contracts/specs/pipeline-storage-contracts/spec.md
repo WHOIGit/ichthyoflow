@@ -41,7 +41,7 @@ never canonical products.
 - **THEN** both files SHALL be placed in `ichthyoflow_inbox/` under those names
 
 ### Requirement: Ingested raw files move to the done prefix
-Once a fullframe is ingested, its raw files and its per-fullframe ingest config
+Once a fullframe is ingested, its raw files
 SHALL be moved to `s3://paleofishes/ichthyoflow_inbox_done/` under the same
 relative path, and its registration SHALL record their done keys and SHA-256s.
 
