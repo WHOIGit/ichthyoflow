@@ -272,6 +272,7 @@ def _build_sati_config(
         RootConfig,
         SlicingConfig,
         TrainingConfig,
+        UltralyticsModelConfig,
     )
 
     slicing_cfg = SlicingConfig.model_validate(resolved_options["slicing"])
@@ -282,7 +283,9 @@ def _build_sati_config(
         data=DataConfig(source=RawDataSourceConfig(format="coco", uri=Path("unused.json"))),
         slicing=slicing_cfg,
         model=ModelConfig(
-            architecture=ModelArchitectureConfig(source="ultralytics", name="placeholder"),
+            ultralytics=UltralyticsModelConfig(
+                architecture=ModelArchitectureConfig(source="ultralytics", name="placeholder"),
+            ),
             num_classes=1,
             imgsz=slicing_cfg.nominal_slice_size,
         ),

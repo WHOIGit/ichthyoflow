@@ -102,7 +102,7 @@ def _make_finalized_sati_checkpoint(tmp_path: Path, *, nominal_slice_size: int =
     resolved = resolve_sati_options({"nominal_slice_size": nominal_slice_size})
     cfg = _build_sati_config(resolved, batch_size=16, device="cpu")
     cfg.model.num_classes = len(CLASS_MAP)
-    cfg.model.architecture.name = "yolo26s"
+    cfg.model.ultralytics.architecture.name = "yolo26s"
     contract = build_inference_contract(cfg, class_mapping=CLASS_MAP, command="train")
 
     native = tmp_path / "native_best.pt"
