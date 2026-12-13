@@ -82,6 +82,7 @@ class _DeterministicBackend:
         confidence_threshold: float,
         iou: float,
         agnostic_nms: bool,
+        device: str | None = None,
     ) -> list[list[SliceDetection]]:
         self.predict_calls += 1
         self.last_kwargs = {
@@ -89,6 +90,7 @@ class _DeterministicBackend:
             "confidence_threshold": confidence_threshold,
             "iou": iou,
             "agnostic_nms": agnostic_nms,
+            "device": device,
         }
         kept = [d for d in self._slice_dets if d.score >= confidence_threshold]
         return [list(kept) for _ in slices]
@@ -281,6 +283,7 @@ def test_detect_rois_writes_drafts_caches_model_and_renders_annotated(
             "confidence_threshold": 0.05,
             "iou": 0.7,
             "agnostic_nms": False,
+            "device": None,
         }
         assert dl_keys.count(f"models/{model_ref.name}") == 1
         # Fullframe downloaded once for detection + once for render_annotated
@@ -669,13 +672,16 @@ def test_detect_rois_records_commit_versions_and_runtime_provenance(
     from ichthyoflow.schemas.catalogue import RecordType
 
     settings, model_ref, _tmp = env
-    monkeypatch.setattr(
-        det_mod,
-        "_TEST_BACKEND_FACTORY",
-        lambda _ckpt, _dev: _DeterministicBackend(
+    backends: list[_DeterministicBackend] = []
+
+    def _make_backend(_ckpt: Path, _dev: str | None) -> _DeterministicBackend:
+        b = _DeterministicBackend(
             [SliceDetection(bbox_xyxy=(100.0, 100.0, 260.0, 220.0), score=0.9, class_id=0)]
-        ),
-    )
+        )
+        backends.append(b)
+        return b
+
+    monkeypatch.setattr(det_mod, "_TEST_BACKEND_FACTORY", _make_backend)
     monkeypatch.setenv("ICHTHYOFLOW_COMMIT", "1111222233334444")
     monkeypatch.setenv("SATI_COMMIT", "5555666677778888")
 
@@ -686,6 +692,7 @@ def test_detect_rois_records_commit_versions_and_runtime_provenance(
         device="cpu",
         render_annotated=False,
     )
+    assert backends[0].last_kwargs["device"] == "cpu"
     assert "+g111122223333" in out1["tool_versions"]["ichthyoflow"]
     assert "+g555566667777" in out1["tool_versions"]["sati"]
     assert out1["device"] == "cpu"

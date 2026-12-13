@@ -276,7 +276,9 @@ def _build_sati_config(
     )
 
     slicing_cfg = SlicingConfig.model_validate(resolved_options["slicing"])
-    prediction_cfg = PredictionConfig.model_validate(resolved_options["prediction"])
+    prediction_cfg = PredictionConfig.model_validate(
+        {**resolved_options["prediction"], "batch": batch_size, "device": device}
+    )
     recomb_cfg = RecombinationConfig.model_validate(resolved_options["recombination"])
     return RootConfig(
         experiment=ExperimentConfig(name="ichthyoflow-detect"),
@@ -301,57 +303,9 @@ def _build_sati_backend(checkpoint_path: Path, *, device: str | None) -> Any:
     if _TEST_BACKEND_FACTORY is not None:
         return _TEST_BACKEND_FACTORY(checkpoint_path, device)
 
-    from sati.backends import SliceDetection, UltralyticsBackend
+    from sati.backends import UltralyticsBackend
 
-    if device is None:
-        return UltralyticsBackend()
-
-    import cv2
-
-    class _DeviceUltralyticsBackend(UltralyticsBackend):
-        def __init__(self, target_device: str) -> None:
-            super().__init__()
-            self._device = target_device
-
-        def predict(
-            self,
-            slices: list[Any],
-            *,
-            imgsz: int,
-            confidence_threshold: float,
-            iou: float,
-            agnostic_nms: bool,
-        ) -> list[list[SliceDetection]]:
-            if self._model is None:
-                raise RuntimeError("call load() before predict()")
-            bgr = [cv2.cvtColor(s, cv2.COLOR_RGB2BGR) for s in slices]
-            results = self._model.predict(
-                bgr,
-                imgsz=imgsz,
-                conf=confidence_threshold,
-                iou=iou,
-                agnostic_nms=agnostic_nms,
-                device=self._device,
-                verbose=False,
-            )
-            out: list[list[SliceDetection]] = []
-            for result in results:
-                boxes = result.boxes
-                out.append(
-                    [
-                        SliceDetection(
-                            bbox_xyxy=tuple(float(v) for v in xyxy),
-                            score=float(conf),
-                            class_id=int(cls),
-                        )
-                        for xyxy, conf, cls in zip(
-                            boxes.xyxy.tolist(), boxes.conf.tolist(), boxes.cls.tolist()
-                        )
-                    ]
-                )
-            return out
-
-    return _DeviceUltralyticsBackend(device)
+    return UltralyticsBackend()
 
 
 @task(retries=2, retry_delay_seconds=5, retry_condition_fn=_retry_transient_detection_error)
