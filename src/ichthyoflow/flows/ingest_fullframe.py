@@ -131,6 +131,7 @@ def begin_ingest(request: FullframeIngestRequest) -> IngestTicket:
                 else None
             ),
             pixel_size_um=request.pixel_size_um,
+            pixel_size_y_um=request.pixel_size_y_um,
             slide_id=request.slide_id,
             ff_original_file=request.ff_original_file,
             raw_done_key=request.raw_done_key,
@@ -282,6 +283,7 @@ def main() -> None:
         help="acquisition time (ISO 8601); default: the image file's modification time",
     )
     parser.add_argument("--pixel-size-um", type=float)
+    parser.add_argument("--pixel-size-y-um", type=float, help="pixel height, only for non-square pixels")
     parser.add_argument("--slide-id")
     args = parser.parse_args()
 
@@ -301,6 +303,7 @@ def main() -> None:
         acquired_at=acquired,
         instrument=args.instrument,
         pixel_size_um=args.pixel_size_um,
+        pixel_size_y_um=args.pixel_size_y_um,
         slide_id=args.slide_id,
         ff_original_file=image.name,
     )

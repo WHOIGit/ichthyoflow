@@ -21,7 +21,8 @@ flowchart TB
     %% Processes %%
     PROCESS_INJESTION[Ingestion and Object Detection]
 
-    PROCESS_MASKS[Masks and Features]
+    PROCESS_MASKS[Masks]
+    PROCESS_FEATURES[Feature Extraction]
     PROCESS_CLASSIFICATION[Morphotype Classification]
 
     %% Ingestion %%
@@ -40,11 +41,16 @@ flowchart TB
                             + Provenance"|DB_ROIS
 
     %% Mask Process %%
-    S3_ROI_CHIP --o |"Chip"|PROCESS_MASKS
-    S3_FULLFRAME --o |"Heightmap"|PROCESS_MASKS
-    PROCESS_MASKS --> |"Features<br>+ Provenance"|DB_ROIS2
-    PROCESS_MASKS --> |"Mask PNG, Masked PNG,
-                         Heightmap CSV + Masked Heightmap CSV"|S3_ROI_CHIP2
+    S3_FULLFRAME --o |"Fullres PNG"|PROCESS_MASKS
+    DB_ROIS --o |"ROI Boxes"|PROCESS_MASKS
+    PROCESS_MASKS --> |"Mask States<br>+ Provenance"|DB_ROIS2
+    PROCESS_MASKS --> |"Mask PNG, Masked PNG"|S3_ROI_CHIP2
+
+    %% Feature Process %%
+    S3_FULLFRAME --o |"Heightmap NPZ"|PROCESS_FEATURES
+    S3_ROI_CHIP2 --o |"Mask PNG, Heightmap NPY"|PROCESS_FEATURES
+    DB_ROIS2 --o |"Accepted Masks<br>+ Pixel Size"|PROCESS_FEATURES
+    PROCESS_FEATURES --> |"Features<br>+ Provenance"|DB_FEATURES[("DB · Feature Data")]
 
     %% Classification Process %%
     S3_ROI_CHIP --o |Chip|PROCESS_CLASSIFICATION
@@ -53,4 +59,4 @@ flowchart TB
 
 
     classDef boldify stroke-width:5px;
-    class INPUT,PROCESS_INJESTION,PROCESS_CLASSIFICATION,PROCESS_MASKS boldify;
+    class INPUT,PROCESS_INJESTION,PROCESS_CLASSIFICATION,PROCESS_MASKS,PROCESS_FEATURES boldify;

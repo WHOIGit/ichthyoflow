@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
+from ichthyolith_db.records import normalize_pixel_size_y
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from .catalogue import (
@@ -56,9 +57,17 @@ class InboxIngestRequest(BaseModel):
     instrument_id: str = Field(min_length=1)
     acquired_at: datetime | None = None
     pixel_size_um: float | None = Field(default=None, gt=0)
+    pixel_size_y_um: float | None = Field(default=None, gt=0)
     slide_id: str | None = None
     ff_original_file: str | None = None
     notes: str | None = None
+
+    @model_validator(mode="after")
+    def validate_pixel_size(self) -> "InboxIngestRequest":
+        norm_y = normalize_pixel_size_y(self.pixel_size_um, self.pixel_size_y_um)
+        if norm_y != self.pixel_size_y_um:
+            object.__setattr__(self, "pixel_size_y_um", norm_y)
+        return self
 
 
 class FullframeIngestRequest(BaseModel):
@@ -75,6 +84,7 @@ class FullframeIngestRequest(BaseModel):
     instrument: Identifier
     imaging_configuration_id: str | None = None
     pixel_size_um: float | None = Field(default=None, gt=0)
+    pixel_size_y_um: float | None = Field(default=None, gt=0)
     slide_id: Identifier | None = None
     ff_original_file: str | None = None
     raw_done_key: str | None = None
@@ -88,6 +98,9 @@ class FullframeIngestRequest(BaseModel):
     def validate_ffid_lineage(self) -> "FullframeIngestRequest":
         if not self.ffid.startswith(self.ssid):
             raise ValueError("ffid must begin with ssid")
+        norm_y = normalize_pixel_size_y(self.pixel_size_um, self.pixel_size_y_um)
+        if norm_y != self.pixel_size_y_um:
+            object.__setattr__(self, "pixel_size_y_um", norm_y)
         return self
 
 

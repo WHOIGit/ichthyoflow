@@ -1,0 +1,50 @@
+flowchart TB
+
+    %% Inputs %%
+    JOB_KICKOFF[/Kickoff feature extraction/]
+    TUNE_OPTIONS{{"Optional extractor options"}}
+    DB_MASKS[("DB · Mask Data
+               <br>accepted mask states")]
+    DB_FULLFRAMES[("DB · Fullframe registry
+                    <br>pixel_size_um, pixel_size_y_um?")]
+
+    %% Materialization %%
+    MATERIALIZE["materialize_staging
+                 <br>(per ffid batch)"]
+    S3_STAGING[("S3 · roi_staging
+                 / v1 / {site} / {ffid} / roi{n:05} / {roi_coords} /
+                 <br>heightmap.npy
+                 mask-{mask_hash} / mask.png")]
+
+    %% Extraction %%
+    FETCH["Fetch to local files
+           (worker cache)"]
+    EXTRACTOR["External feature extractor
+               <br>extract_features(inputs, options)"]
+    RESULTS[["Per object: features, warnings or error
+              <br>Per batch: version, options, feature_list"]]
+
+    DB_FEATURES[("DB · mask_features
+                  <br>features, warnings, options
+                  + provenance (options hash, extractor version)")]
+    FAILURES[["Flow summary:
+               failed objects (not persisted)
+               + batch feature_list"]]
+
+    JOB_KICKOFF --> DB_MASKS
+    DB_MASKS --> |"Mask recipes"|MATERIALIZE
+    MATERIALIZE --> S3_STAGING
+    S3_STAGING --> |"mask.png, heightmap.npy"|FETCH
+    DB_FULLFRAMES --o |"Pixel size"|FETCH
+    FETCH --> |"Files or arrays only"|EXTRACTOR
+    TUNE_OPTIONS --o EXTRACTOR
+    EXTRACTOR --> RESULTS
+    RESULTS --> |"Measured objects"|DB_FEATURES
+    RESULTS --> |"Errors + batch metadata"|FAILURES
+
+    %% Downstream %%
+    OUTPUT[\"Downstream Analyses"\]
+    DB_FEATURES --> OUTPUT
+
+    classDef boldify stroke-width:5px;
+    class JOB_KICKOFF,TUNE_OPTIONS,OUTPUT boldify;

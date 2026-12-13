@@ -113,7 +113,7 @@ configuration). Until the service's registry is populated, the interim catalogue
 | `slide_id`, `zoom` | acquisition metadata (not part of any id except `zoom`) |
 | `ff_original_file` | legacy filename and tokens |
 | `ff_path`, `heightmap_path` | S3 keys of `fullframe_fullres` / `fullframe_heightmaps` |
-| `instrument`, `imaging_configuration`, `acquired_at`, `pixel_size_um` | SQL registration fields; `pixel_size_um` defaults from `imaging_configuration` (e.g., WHOI/Yale Keyence VHX-7100 `Z200` = `0.52` µm, Harvard Keyence `Z200` = `0.95` µm, Yale Hull Lab `X5` = `0.95` µm nominal) and may be overridden per fullframe (e.g., from Hull Lab XML sidecars) |
+| `instrument`, `imaging_configuration`, `acquired_at`, `pixel_size_um`, `pixel_size_y_um` | SQL registration fields; `pixel_size_um` defaults from `imaging_configuration` (e.g., WHOI/Yale Keyence VHX-7100 `Z200` = `0.52` µm, Harvard Keyence `Z200` = `0.95` µm, Yale Hull Lab `X5` = `0.95` µm nominal) and may be overridden per fullframe (e.g., from Hull Lab XML sidecars); `pixel_size_y_um` is set only for non-square pixels (`NULL` = square) |
 
 ## Common columns (every index table)
 
@@ -191,12 +191,13 @@ A reviewer accepting an unchanged mask appends a `mask_state` row pointing at
 the existing `mask_sha256`; no geometry is duplicated.
 
 ### `mask_features`
-Writer: **Process B1** feature extraction. Schema: `FeatureExtractionResult`.
+Writer: **Process B3** feature extraction. Schema: `FeatureExtractionResult`.
 
 | Columns | Notes |
 |---|---|
 | `mask_revision_id`, `mask_sha256` | mask state and geometry the features were derived from |
 | `features` | open dictionary; kept in `payload` until the feature vocabulary settles, then projected into stable columns |
+| `warnings`, `options` | extractor warnings and the resolved options it reported (hashed as `inference_parameter_hash`; extractor version is in `tool_versions`) |
 
 ### `morphotype_tooth` and `morphotype_denticle`
 Writers: **Process B2** classification (inference) and morphotype review

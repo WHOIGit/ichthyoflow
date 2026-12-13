@@ -38,19 +38,13 @@ classDiagram
         provenance: ProcessingProvenance
     }
 
-    class FeatureExtractionRequest {
-        target: MaskTarget
-        mask_revision_id: Identifier
-        mask: ObjectMask
-        masked: S3ObjectRef
-        heightmap_masked: S3ObjectRef?
-    }
-
     class FeatureExtractionResult {
         identity: CatalogueIdentity
         mask_revision_id: Identifier
         mask_sha256: Checksum
         features: dict
+        warnings: list~str~
+        options: dict?
         provenance: ProcessingProvenance
     }
 
@@ -68,6 +62,5 @@ classDiagram
     MaskInferenceResult --> MaskCandidate
     MaskInferenceResult ..> MaskRevisionInput : commit_mask_revision
     MaskRevisionInput --> ObjectMask
-    FeatureExtractionRequest --> ObjectMask
-    FeatureExtractionRequest ..> FeatureExtractionResult : extract_mask_features
+    MaskRevisionInput ..> FeatureExtractionResult : extract_features (B3)
     MaskReviewImportRequest ..> MaskRevisionInput : import_mask_review

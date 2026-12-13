@@ -26,7 +26,8 @@ from typing import Any
 
 import yaml
 from botocore.exceptions import ClientError
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from ichthyolith_db.records import normalize_pixel_size_y
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from ichthyoflow.core import keys
 from ichthyoflow.core.fullframe import (
@@ -85,6 +86,7 @@ class FixtureEntry(BaseModel):
     instrument_id: str = "whoi_keyence"
     acquired_at: datetime = Field(default_factory=lambda: datetime(2025, 6, 1, tzinfo=timezone.utc))
     pixel_size_um: float | None = Field(default=None, gt=0)
+    pixel_size_y_um: float | None = Field(default=None, gt=0)
     slide_id: str | None = None
     source_image: str
     source_heightmap: str | None = None
@@ -102,6 +104,13 @@ class FixtureEntry(BaseModel):
     def _validate_ffid(cls, value: str) -> str:
         parse_ffid(value)
         return value
+
+    @model_validator(mode="after")
+    def _validate_pixel_size(self) -> "FixtureEntry":
+        norm_y = normalize_pixel_size_y(self.pixel_size_um, self.pixel_size_y_um)
+        if norm_y != self.pixel_size_y_um:
+            object.__setattr__(self, "pixel_size_y_um", norm_y)
+        return self
 
 
 class ModelFixtureEntry(BaseModel):
@@ -374,6 +383,7 @@ def _seed_ingest_entry(
                 ff_key=fullres_key,
                 heightmap_key=hm_key,
                 pixel_size_um=entry.pixel_size_um,
+                pixel_size_y_um=entry.pixel_size_y_um,
                 slide_id=entry.slide_id,
                 ff_original_file=entry.ff_original_file or img_path.name,
                 site_parts=parts.site_parts,

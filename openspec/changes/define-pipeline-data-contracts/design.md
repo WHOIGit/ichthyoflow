@@ -3,8 +3,8 @@
 ## Context
 
 See [proposal.md](proposal.md) for motivation. The detailed pipeline diagrams
-in `design/diagrams/` identify three process boundaries: fullframe ingestion
-and ROI detection, masking plus feature extraction, and tooth/denticle
+in `design/diagrams/` identify four process boundaries: fullframe ingestion
+and ROI detection, masking, feature extraction, and tooth/denticle
 morphotype classification. The implementation needs immutable image products, an
 append-only scientific history, and human review that may occur long after an
 automated run completes.
@@ -296,6 +296,27 @@ run), and the window options join the inference configuration. Other
 pixel-reading tasks keep reading staged chips of the tight box. SAM2 runs with
 `multimask_output=False`; comparing its three candidate masks to flag reviews
 may come later.
+
+### Feature extraction is its own flow around an external extractor
+
+Segmentation (`segment-rois`) runs on GPU over the canonical fullframe and
+does not need heightmaps or pixel sizes. Feature extraction runs on CPU, reads
+staged `mask.png` and unmasked `heightmap.npy` plus fullframe pixel sizes
+(`pixel_size_um`, and optional `pixel_size_y_um` for non-square pixels), and
+delegates measurement to an external library (`design/feature_extractor_interface.py`)
+updated on its own schedule. Running it as a separate flow over accepted masks
+lets a new extractor version re-measure existing masks without touching mask
+history, and handles human-edited masks the same as inferred ones.
+
+The extractor never reads S3 or the catalogue: the flow materializes staged
+products, passes local files or arrays directly via the external library's
+`FeatureInput`/`extract_features` interface (no redundant internal request
+schemas), and appends one `mask_features` record (`FeatureExtractionResult`)
+per measured object. Resolved options are hashed as `inference_parameter_hash`
+and the extractor version goes in `tool_versions`; per-batch feature
+descriptions (`feature_list`) stay batch-level metadata rather than being
+duplicated on every object row. Objects the extractor fails on are reported in
+the flow result and not persisted.
 
 ### Models and inference parameters are content-identified
 

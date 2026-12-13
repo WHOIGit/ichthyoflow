@@ -23,7 +23,6 @@ from .ingestion import (
     RoiDetectionResult,
 )
 from .masks_features import (
-    FeatureExtractionRequest,
     FeatureExtractionResult,
     MaskCandidate,
     MaskInferenceResult,
@@ -59,7 +58,6 @@ __all__ = [
     "CanonicalPublication",
     "S3ObjectRef",
     "BoundingBox",
-    "FeatureExtractionRequest",
     "FeatureExtractionResult",
     "FullframeIngestRequest",
     "LocalFileRef",

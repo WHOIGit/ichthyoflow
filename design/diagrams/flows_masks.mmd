@@ -48,41 +48,24 @@ flowchart TB
         CREATE_LS_MASK_TASK --> HUMAN_MASK_REVIEW
     end
 
-    %% Mask Products + Features %%
-    subgraph GROUP_MASK_PRODUCTS["Create Mask Products+Features"]
+    %% Mask Products %%
+    subgraph GROUP_MASK_PRODUCTS["Create Mask Products"]
         direction TB
-        S3_HMAP[("S3 · fullframe_heightmaps
-                 / {site} /
-                 {ffid}.heightmap.npz")]
-
         DB_ROIS[("DB · ROI Data")]
 
         CREATE_MASK_PRODUCTS["Create mask products:
                           <br>- 1-bit mask PNG
-                              - Masked ROI image
-                              - ROI Heightmap CSV/NPY
-                              - Masked ROI heightmap CSV/NPY"]
+                              - Masked ROI image"]
 
         S3_MASK_REVISIONS[("S3 · roi_staging
                             / v1 / {site} / {ffid} /
                             roi{n:05} / {roi_coords} /
                             mask-{mask_hash} / *")]
 
-        DERIVE_TABULAR_FEATURES["Derive tabular features"]
-
-        DB_ROI_FEATURES[("DB · ROI Feature Data
-                          <br>Feature Values
-                          + Provenance")]
-
-        S3_HMAP --o |"Heightmap Array"|CREATE_MASK_PRODUCTS
         DB_ROIS --o|"ROI/Object ID + BBox"| CREATE_MASK_PRODUCTS
 
         CREATE_MASK_PRODUCTS ---> |"mask.png
-                                   masked.png
-                                   heightmap_masked.npy
-                                   heightmap.npy"|S3_MASK_REVISIONS
-        CREATE_MASK_PRODUCTS --> DERIVE_TABULAR_FEATURES
-        DERIVE_TABULAR_FEATURES --> DB_ROI_FEATURES
+                                   masked.png"|S3_MASK_REVISIONS
     end
 
     %% Mask Data -> Groups %%
@@ -90,7 +73,6 @@ flowchart TB
     DB_MASKS --> HUMAN_MASK_REVIEW_SELECTION
 
     %% Layout only: invisible links keep GROUP_MASK_PRODUCTS below GROUP_HUMAN_REVIEW %%
-    HUMAN_MASK_REVIEW ~~~ S3_HMAP
     HUMAN_MASK_REVIEW ~~~ DB_ROIS
 
     DB_MASKS_REVIEWED[("DB · Mask Data<br>DB · ROI Data")]
@@ -104,14 +86,10 @@ flowchart TB
     S3_MASK_FINAL[("S3 · roi_*
     - roi_masks
     - roi_masked
-    - roi_heightmap_masked
-    - roi_heightmap_arrays
 
     <br>/ {site} / {ssid} /
     <br>{roiid}.mask.png
-{roiid}.masked.png
-{roiid}.heightmap_masked.csv
-{roiid}.heightmap.csv")]
+{roiid}.masked.png")]
 
     HUMAN_MASK_REVIEW -.-o SAVE_CANONICAL_CHOICE
     CREATE_MASK_PRODUCTS --> SAVE_CANONICAL_CHOICE
@@ -119,9 +97,11 @@ flowchart TB
 
     %% Downstream %%
     OUTPUT[\"Downstream Analyses"\]
+    FEATURES[\"Feature extraction flow (B3)"\]
 
     S3_MASK_REVISIONS --> OUTPUT
-    DB_ROI_FEATURES --> OUTPUT
+    DB_MASKS --> FEATURES
+    DB_MASKS_REVIEWED --> FEATURES
 
     classDef boldify stroke-width:5px;
     class JOB_KICKOFF,TUNE_MASK_INFERENCE,HUMAN_MASK_REVIEW_SELECTION,HUMAN_MASK_REVIEW,OUTPUT boldify;

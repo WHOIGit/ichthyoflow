@@ -195,6 +195,23 @@ def test_mask_records_reference_geometry_by_sha256() -> None:
         MaskCandidate(objid=identity().objid, mask_sha256="a1b2c3d4")
 
 
+def test_inbox_ingest_request_pixel_size_y_validation() -> None:
+    def make(**pixel_size: float) -> InboxIngestRequest:
+        return InboxIngestRequest(
+            raw_image_key="raw_inbox/img.tif",
+            ffid="U1553C__10R-4W_100-102cm__N1of1_Z200",
+            instrument_id="whoi_keyence",
+            **pixel_size,
+        )
+
+    assert make(pixel_size_um=0.52).pixel_size_y_um is None
+    assert make(pixel_size_um=0.52, pixel_size_y_um=0.52).pixel_size_y_um is None
+    rect = make(pixel_size_um=0.5, pixel_size_y_um=0.6)
+    assert (rect.pixel_size_um, rect.pixel_size_y_um) == (0.5, 0.6)
+    with pytest.raises(ValidationError):
+        make(pixel_size_y_um=0.5)
+
+
 def test_morphotype_request_needs_masked_product_exactly_when_target_is_masked() -> None:
     masked_target = MorphotypeTarget(
         roi=roi_state(), roi_class=RoiClass.TOOTH, mask_sha256=MASK_SHA256

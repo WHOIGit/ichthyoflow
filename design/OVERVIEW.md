@@ -11,7 +11,8 @@ takes precedence over inference.
 
 | Document | Covers |
 | --- | --- |
-| [`FLOWS.md`](FLOWS.md) | the three processes (ingestion and ROIs, masks and features, morphotype classification), their diagrams and task contracts |
+| [`FLOWS.md`](FLOWS.md) | the four processes (ingestion and ROIs, masks, feature extraction, morphotype classification), their diagrams and task contracts |
+| [`feature_extractor_interface.py`](feature_extractor_interface.py) | the interface handed to the external feature-extractor library |
 | [`SCHEMAS.md`](SCHEMAS.md) | class diagrams of the Pydantic contracts in `src/ichthyoflow/schemas/` |
 | [`ROI-DB.md`](ROI-DB.md) | the catalogue: SQL registrations, the Improv provenance log, and one index table per kind |
 | [`S3-STRUCTURE.md`](S3-STRUCTURE.md) | object-store layout: fullframes, canonical ROI products, `roi_staging/`, dataset exports |

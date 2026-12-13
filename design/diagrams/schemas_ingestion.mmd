@@ -9,7 +9,8 @@ classDiagram
         source_heightmap_csv: S3ObjectRef?
         acquired_at: datetime
         instrument: Identifier
-        pixel_size_um: float
+        pixel_size_um: float?
+        pixel_size_y_um: float?
     }
 
     class FullframeProducts {

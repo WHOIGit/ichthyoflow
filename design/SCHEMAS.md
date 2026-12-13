@@ -33,7 +33,11 @@ Source: [`diagrams/schemas_ingestion.mmd`](diagrams/schemas_ingestion.mmd)
 
 ## Masks and features (`masks_features.py`)
 
-Process B1: segmentation, accepted mask revisions, features and mask review.
+Process B1: segmentation, accepted mask revisions and mask review. Process B3:
+the persisted `mask_features` payload (`FeatureExtractionResult`); the worker
+calls the external extractor via
+[`feature_extractor_interface.py`](feature_extractor_interface.py) directly
+without internal request schemas.
 Masks are referenced by `mask_sha256` of their catalogue geometry; the
 eight-character `mask_hash` names staging directories.
 

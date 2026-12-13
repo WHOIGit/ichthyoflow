@@ -220,6 +220,7 @@ def execute_inbox_ingest(request: InboxIngestRequest) -> FullframeProducts:
             ff_key=fullres_key,
             heightmap_key=hm_key,
             pixel_size_um=request.pixel_size_um,
+            pixel_size_y_um=request.pixel_size_y_um,
             slide_id=request.slide_id,
             ff_original_file=request.ff_original_file or PurePosixPath(request.raw_image_key).name,
             raw_done_key=raw_done_key,

@@ -84,27 +84,23 @@ MaskRevisionInput = MaskStateRecord
 """Catalogue write contract for one ``(entity_id, objid)`` mask state (owned by ``ichthyolith-db``)."""
 
 
-class FeatureExtractionRequest(BaseModel):
-    """Flow/task input for features of one masked object."""
-
-    model_config = ConfigDict(frozen=True)
-
-    target: MaskTarget
-    mask_revision_id: Identifier
-    mask: ObjectMask
-    masked: S3ObjectRef
-    heightmap_masked: S3ObjectRef | None = None
-
-
 class FeatureExtractionResult(BaseModel):
-    """The current intentionally-open feature payload for one masked object."""
+    """Persistable ``mask_features`` payload for one masked object.
+
+    ``features`` stays an open dictionary until the vocabulary settles.
+    ``options`` are the resolved options reported by the external extractor
+    (hashed as ``provenance.inference_parameter_hash``; extractor version
+    is recorded in ``provenance.tool_versions``).
+    """
 
     model_config = ConfigDict(frozen=True)
 
     identity: CatalogueIdentity
     mask_revision_id: Identifier
     mask_sha256: Checksum
-    features: dict[str, Any]
+    features: dict[str, float | int | None]
+    warnings: list[str] = Field(default_factory=list)
+    options: dict[str, Any] | None = None
     provenance: ProcessingProvenance
 
 

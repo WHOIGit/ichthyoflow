@@ -346,6 +346,44 @@ mask mark, reusing unchanged geometry when applicable.
 - **THEN** the system SHALL append a new mask revision linked to the seed
   revision and retain the unmodified inferred mask products as historical data
 
+### Requirement: Feature extraction is a separate flow over accepted masks
+Feature extraction SHALL run as its own CPU flow rather than inside the mask
+segmentation workflow. It SHALL materialize each mask's staged `mask.png` and
+unmasked `heightmap.npy`, attach the fullframe's `pixel_size_um` (and optional
+`pixel_size_y_um` when non-square), and invoke the external feature extractor
+(`design/feature_extractor_interface.py`) with local files or arrays only.
+
+#### Scenario: An extractor upgrade re-measures without new masks
+- **WHEN** a new extractor version is run over masks that already have features
+- **THEN** the flow SHALL append new `mask_features` records for the same mask
+  recipes and SHALL NOT append `mask_state` records
+
+#### Scenario: Unknown pixel size leaves micrometre features empty
+- **WHEN** an object's fullframe has no `pixel_size_um`
+- **THEN** the extractor SHALL receive no pixel size and the recorded `*_um`
+  features SHALL be null while `*_pixels` features are filled
+
+#### Scenario: No heightmap
+- **WHEN** an object's fullframe has no heightmap
+- **THEN** the extractor SHALL receive no heightmap and height-derived features
+  SHALL be null
+
+#### Scenario: One failed object does not stop the batch
+- **WHEN** the extractor reports an error for one object in a batch
+- **THEN** the flow SHALL persist the other objects' records and report the
+  failed object in its result without persisting it
+
+### Requirement: Feature records capture measurement provenance
+The feature flow SHALL append one `mask_features` record per measured object,
+holding the mask recipe, feature values, extractor warnings, and resolved
+options (hashed as `inference_parameter_hash`, with the extractor version in
+`tool_versions`).
+
+#### Scenario: Same options, new extractor version
+- **WHEN** the same options are run with two extractor versions
+- **THEN** both records SHALL have the same `inference_parameter_hash` and
+  different `tool_versions`
+
 ### Requirement: Morphotype workflow routes by ROI class
 The morphotype workflow SHALL select each eligible ROI-object association,
 route tooth and denticle inputs to their respective classifiers, persist the

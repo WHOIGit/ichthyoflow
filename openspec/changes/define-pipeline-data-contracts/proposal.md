@@ -14,7 +14,7 @@ workflows.
 - Define stable slide section, fullframe, ROI, object, coordinate, and
   content-hash identifiers.
 - Establish immutable S3 paths for fullframes, ROI chips, and mask products.
-- Add Pydantic contracts for ingestion, masks/features, morphotype inference,
+- Add Pydantic contracts for ingestion, masks, features, morphotype inference,
   human revisions, provenance, and catalogue records.
 - Store mask geometry losslessly in the catalogue as COCO RLE over a tight
   box in fullframe coordinates, in a content-addressed `mask_geometry` table;
@@ -84,7 +84,7 @@ None.
 ## Impact
 
 - New `schemas/` Pydantic modules and generated taxonomy modules.
-- Pipeline implementations for ingestion, masking/features, and morphotype
+- Pipeline implementations for ingestion, masking, feature extraction, and morphotype
   classification.
 - S3-compatible storage producers and readers.
 - Improv columnar-store integration and index-table plugins, provided by the

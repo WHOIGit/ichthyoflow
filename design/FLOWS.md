@@ -1,6 +1,6 @@
 # Flows
 
-The pipeline runs as three Prefect processes. Each persists its inference
+The pipeline runs as four Prefect processes. Each persists its inference
 before any human review. Review is asynchronous: a flow creates a Label Studio
 task and ends, and a separate import flow later appends the human revision.
 
@@ -32,22 +32,48 @@ Source: [`diagrams/flows_ingestion-and-rois.mmd`](diagrams/flows_ingestion-and-r
 | `create_roi_review_task` | `RoiDetectionResult` or selected `RoiRevisionInput` records | `LabelStudioTaskRef` |
 | `import_roi_review` | `RoiReviewImportRequest` | `list[RoiRevisionInput]` |
 
-## Process B1 · Masks and features
+## Process B1 · Masks
 
 Segments each ROI, records mask geometry and mask revisions, renders mask
-products, extracts features, and routes selected masks to review.
+products, and routes selected masks to review.
 
-![Process B1: masks and features](diagrams/flows_masks-and-features.png)
+![Process B1: masks](diagrams/flows_masks.png)
 
-Source: [`diagrams/flows_masks-and-features.mmd`](diagrams/flows_masks-and-features.mmd)
+Source: [`diagrams/flows_masks.mmd`](diagrams/flows_masks.mmd)
 
 | Task / function | Input schema | Output schema |
 | --- | --- | --- |
 | `segment_rois` | `MaskSegmentationRequest` (one fullframe, its ROI states) | `list[MaskInferenceResult]` |
 | `commit_mask_revision` | `MaskInferenceResult` | `MaskRevisionInput` |
-| `extract_mask_features` | `FeatureExtractionRequest` | `FeatureExtractionResult` |
 | `create_mask_review_task` | selected `MaskInferenceResult` | `LabelStudioTaskRef` |
 | `import_mask_review` | `MaskReviewImportRequest` | `MaskRevisionInput` |
+
+## Process B3 · Feature extraction
+
+Measures accepted masks on CPU with an external feature-extractor library
+(interface: [`feature_extractor_interface.py`](feature_extractor_interface.py)).
+It is separate from B1 because B1 runs on GPU without heightmaps or pixel
+sizes, while feature extraction needs both and the extractor updates on its own
+schedule: a new extractor version re-measures existing masks without new mask
+states. The worker calls the extractor's `extract_features(inputs, options)`
+interface directly (no redundant internal request schemas) after materializing
+each object's staged `mask.png` and unmasked `heightmap.npy` and reading the
+fullframe's `pixel_size_um` (and optional `pixel_size_y_um` when non-square).
+
+![Process B3: feature extraction](diagrams/flows_features.png)
+
+Source: [`diagrams/flows_features.mmd`](diagrams/flows_features.mmd)
+
+| Task / function | Input | Output |
+| --- | --- | --- |
+| `extract_features` | accepted mask recipes + optional extractor `options` | persisted `FeatureExtractionResult` records + unpersisted failure summary |
+
+Each measured object gets one `mask_features` record (`FeatureExtractionResult`)
+with its features, warnings, resolved `options` (hashed as
+`inference_parameter_hash`), and extractor version (in `tool_versions`).
+Batch-level feature descriptions (`feature_list`) stay on the batch/run summary
+rather than being duplicated per object; objects the extractor fails on are
+reported in the flow summary and not persisted.
 
 ## Process B2 · Morphotype classification
 
@@ -74,7 +100,7 @@ Source: [`diagrams/flows_morphotype-classification.mmd`](diagrams/flows_morphoty
 
 Targets (`MaskTarget`, `MorphotypeTarget`) name their inputs by catalogue
 recipe: an ROI state (`RoiStateRef`) and, where used, `mask_sha256`. Before any
-task that reads staged pixels (`extract_mask_features`,
+task that reads staged pixels (`extract_features`,
 `classify_morphotype`), `materialize_staging` checks
 `roi_staging/v{renderer_version}/`, renders missing products in per-`ffid`
 batches, and supplies the `S3ObjectRef`s that the task request carries.
